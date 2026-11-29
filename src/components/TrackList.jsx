@@ -1090,7 +1090,13 @@ export default function TrackList({ tracks = [], showQuality = false, onRemove =
             {layout.source && <span className="flex items-center justify-center"><TrackSourceIcon track={track} addonNames={addonNames} /></span>}
             {layout.quality && (() => {
               // Same badge as the Audio Quality page; opens that page on its list.
-              const tier = isStreamed(track) || isGhost ? 'unknown' : (isSuspect(track) ? 'suspect' : tierOf(track))
+              // Native Dolby adds this flag to the active player track. Match it
+              // by ID so the library row displays the exact same badge as the
+              // player bar while that edition is playing.
+              const playingNativeAtmos = currentTrack?.atmosNative === true &&
+                String(currentTrack.id) === String(track.id)
+              const tier = playingNativeAtmos ? 'atmos' :
+                (isStreamed(track) || isGhost ? 'unknown' : (isSuspect(track) ? 'suspect' : tierOf(track)))
               const allowResolution = fullResolutionTags && !isGhost && !isStreamed(track)
               const measured = allowResolution ? fullResolutionLabel(track) : null
               if (tier === 'unknown' && !measured) return <span title={t("Quality unknown")} className="text-center text-xs text-muted/50">—</span>

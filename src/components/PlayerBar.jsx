@@ -118,6 +118,9 @@ export default function PlayerBar() {
   const [sleepTimerDisplay, setSleepTimerDisplay] = useState(null)
   const menu = useContextMenu()
   const display = localProg ?? progress
+  // Native Dolby outputs can report position before the shared duration state
+  // is populated. The selected track still has its scanned duration.
+  const seekDuration = duration > 0 ? duration : Number(currentTrack?.duration) || 0
   const contextMenuTrackKey = currentTrack
     ? (isStationTrack(currentTrack) && currentTrack.song_key ? `station:${currentTrack.song_key}` : `track:${currentTrack.id ?? ''}`)
     : null
@@ -179,13 +182,13 @@ export default function PlayerBar() {
 
 
   const handleScrub = useCallback((e) => {
-    if (!duration || isStationTrack(usePlayerStore.getState().currentTrack)) return
+    if (!seekDuration || isStationTrack(usePlayerStore.getState().currentTrack)) return
     const r = e.currentTarget.getBoundingClientRect()
-    const t = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * duration
+    const t = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * seekDuration
     setLocalProg(t)
     // Through the store: it seeks the playing element, or the TV while casting.
     if (scrubbing.current) usePlayerStore.getState().setProgressWithAudioUpdate(t)
-  }, [duration])
+  }, [seekDuration])
 
   // A radio station playing a named song: Like and Save act on that song, found online.
   const stationSongKnown = isStationTrack(currentTrack) && !!currentTrack?.song_key
@@ -491,13 +494,14 @@ export default function PlayerBar() {
           <button onClick={toggleRepeat} className={`transition-colors ${repeat !== 'none' ? 'text-accent' : 'text-text/90 hover:text-text'}`} title={t(repeat === 'none' ? 'Repeat off' : repeat === 'one' ? 'Repeat one' : 'Repeat all')}><RepeatIcon size={15} /></button>
         </div>
         <div className="relative flex items-center gap-2 w-full max-w-md">
-          <span className="text-xs text-muted w-8 text-right font-display">{station && !duration ? '' : fmt(display)}</span>
+          <span className="text-xs text-muted w-8 text-right font-display">{station && !seekDuration ? '' : fmt(display)}</span>
           <div className={`flex-1 h-1 bg-elevated rounded-full group relative overflow-hidden ${station ? 'cursor-default' : 'cursor-pointer'}`}
-            onMouseMove={station ? undefined : handleScrub}
-            onMouseDown={station ? undefined : e => { scrubbing.current = true; handleScrub(e) }}
-            onMouseUp={station ? undefined : () => { scrubbing.current = false; setLocalProg(null) }}
-            onMouseLeave={station ? undefined : () => { if (!scrubbing.current) setLocalProg(null) }}>
-            <div className="h-full bg-accent rounded-full relative" style={{ width: `${duration ? (display/duration)*100 : 0}%` }}>
+            onPointerMove={station ? undefined : handleScrub}
+            onPointerDown={station ? undefined : e => { e.currentTarget.setPointerCapture(e.pointerId); scrubbing.current = true; handleScrub(e) }}
+            onPointerUp={station ? undefined : e => { scrubbing.current = false; setLocalProg(null); if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId) }}
+            onPointerCancel={station ? undefined : () => { scrubbing.current = false; setLocalProg(null) }}
+            onPointerLeave={station ? undefined : () => { if (!scrubbing.current) setLocalProg(null) }}>
+            <div className="h-full bg-accent rounded-full relative" style={{ width: `${seekDuration ? Math.min(100, (display/seekDuration)*100) : 0}%` }}>
               <div className="absolute right-0 top-1/2 -translate-y-1/2 w-3 h-3 bg-white rounded-full shadow opacity-0 group-hover:opacity-100 transition-opacity" />
             </div>
             {isBuffering && (streamed || station) && (
@@ -506,7 +510,7 @@ export default function PlayerBar() {
               </div>
             )}
           </div>
-          <span className="text-xs text-muted w-8 font-display">{station && !duration ? '' : fmt(duration)}</span>
+          <span className="text-xs text-muted w-8 font-display">{station && !seekDuration ? '' : fmt(seekDuration)}</span>
         </div>
         </div>
 
