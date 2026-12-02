@@ -499,7 +499,7 @@ export default function Artists() {
           </div>
         </div>
 
-        {!query.trim() && !followedOnly && topArtists.length > 0 && density !== 'list' && (
+        {!query.trim() && !followedOnly && sort !== 'tracks' && topArtists.length > 0 && density !== 'list' && (
           <section className="space-y-4">
             <div className="flex items-center gap-2">
               <Sparkles size={14} className="text-accent" />
