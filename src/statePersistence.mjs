@@ -10,7 +10,7 @@ const VIEW_KEYS = new Set([
   'library:quality', 'library:format', 'library:view',
   'library:mode', 'library:folderPath', 'library:activeMusicRoot',
   'artists:sort', 'artists:followed', 'artists:mainOnly',
-  'artists:density', 'sidebar:collapsed', 'sidebar:leftWidth',
+  'artists:density', 'albums:view', 'sidebar:collapsed', 'sidebar:leftWidth',
   'sidebar:rightWidth', 'navigation:scrollPath', 'navigation:scrollTop',
 ])
 
@@ -26,6 +26,7 @@ const ENUM_VALUES = {
   'artists:followed': ['0', '1'],
   'artists:mainOnly': ['0', '1'],
   'artists:density': ['spaced', 'compact', 'list'],
+  'albums:view': ['timeline', 'grid'],
   'sidebar:collapsed': ['0', '1'],
 }
 function validViewValue(key, value) {

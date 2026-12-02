@@ -2,6 +2,7 @@
 // sections, hidden visibility and reorder semantics), matching discoveryShelfLayout.mjs.
 export const LOCAL_HOME_SECTION_TITLES = Object.freeze({
   madeForYou: 'Made for you',
+  folders: 'Your Folders',
   mixes: 'Your Mixes',
   suggestions: 'Suggested for You',
   recent: 'Recently Added',
@@ -9,19 +10,28 @@ export const LOCAL_HOME_SECTION_TITLES = Object.freeze({
 
 export const LOCAL_HOME_SECTION_DEFAULTS = Object.freeze([
   'madeForYou',
-  'mixes',
+  'folders',
   'suggestions',
   'recent',
+  'mixes',
 ])
 
 export function restoreLocalHomeLayout(saved = {}) {
   const defaults = LOCAL_HOME_SECTION_DEFAULTS
-  const order = [
-    ...new Set([
-      ...(Array.isArray(saved?.order) ? saved.order.filter(id => defaults.includes(id)) : []),
-      ...defaults,
-    ]),
-  ]
+  let savedOrder = Array.isArray(saved?.order)
+    ? saved.order.filter(id => defaults.includes(id))
+    : []
+
+  // Migrate layouts saved before Folders became reorderable: exchange the old
+  // fixed Mixes position with Folders, then keep Mixes at the former bottom slot.
+  if (savedOrder.length > 0 && !savedOrder.includes('folders')) {
+    const mixesIndex = savedOrder.indexOf('mixes')
+    if (mixesIndex >= 0) savedOrder.splice(mixesIndex, 1, 'folders')
+    else savedOrder.push('folders')
+    savedOrder = [...savedOrder.filter(id => id !== 'mixes'), 'mixes']
+  }
+
+  const order = [...new Set([...savedOrder, ...defaults])]
   const hidden = (Array.isArray(saved?.hidden) ? saved.hidden : []).filter(id => defaults.includes(id))
   return { order, hidden: [...new Set(hidden)] }
 }

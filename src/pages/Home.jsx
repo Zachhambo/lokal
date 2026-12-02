@@ -903,8 +903,8 @@ function HomeContent({ user }) {
   const selectedMixId = tab === 'home' && route.section?.startsWith('mix-')
     ? decodeURIComponent(route.section.slice(4)) : null
   const selectedMix = mixes.find(mix => String(mix.id) === selectedMixId)
-  const hasLocalHomeContent = picks.length > 0 || mixes.length > 0 || suggestions.length > 0 || recentTracks.length > 0
   const visibleLocalSections = visibleLocalHomeSectionIds(localHomeLayout)
+  const hasLocalHomeContent = picks.length > 0 || mixes.length > 0 || suggestions.length > 0 || recentTracks.length > 0 || homeFolders.length > 0
   const renderLocalHomeSection = id => {
     if (id === 'madeForYou') {
       return picks.length > 0 ? (
@@ -913,6 +913,37 @@ function HomeContent({ user }) {
             onPlay={index => playQueue(pickTracks, index, madeForYouContext)}
             onContextMenu={openPickMenu} />
         </div>
+      ) : null
+    }
+    if (id === 'folders') {
+      return homeFolders.length > 0 ? (
+        <section key={id} data-local-home-section={id}>
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2"><Folder size={15} className="text-accent" /><h2 className="text-xs font-display text-muted uppercase tracking-widest">{t('Your Folders')}</h2></div>
+            <button type="button" onClick={() => loadHomeFolders(true).catch(error => showToast(error?.message || t('Could not refresh music folders')))}
+              disabled={folderRefreshLoading} aria-label={t('Refresh folders')} title={t('Refresh folders')}
+              className="inline-flex items-center gap-1.5 text-xs text-muted hover:text-white disabled:opacity-50">
+              <RefreshCw size={13} className={folderRefreshLoading ? 'animate-spin' : ''} />{t('Refresh')}
+            </button>
+          </div>
+          <div className="grid grid-cols-2 gap-3 @md:grid-cols-3">
+            {homeFolders.map(folder => (
+              <motion.button key={`${folder.root}:${folder.path}`} type="button" whileHover={{ y: -2 }}
+                onClick={() => navigate('/library', { state: { openFolder: folder.path, openRoot: folder.root } })}
+                aria-label={`${t('Open folder')}: ${folder.name}`}
+                className="group min-w-0 overflow-hidden rounded-xl border border-border bg-elevated text-left transition-colors hover:border-accent/40">
+                <div className="relative aspect-square overflow-hidden bg-card">
+                  <FolderArtwork folder={folder} />
+                  {!folder.artwork_path && !folder.artwork_tracks?.length && <Folder size={38} className="absolute inset-0 m-auto text-muted" />}
+                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/35 to-transparent px-3 pb-3 pt-10">
+                    <p className="truncate text-sm font-medium text-white">{folder.name}</p>
+                    <p className="mt-0.5 text-xs text-white/70">{plural(folder.trackCount, 'track')}</p>
+                  </div>
+                </div>
+              </motion.button>
+            ))}
+          </div>
+        </section>
       ) : null
     }
     if (id === 'mixes') {
@@ -965,33 +996,6 @@ function HomeContent({ user }) {
     </section>
   ) : <>
     {visibleLocalSections.map(renderLocalHomeSection)}
-    {homeFolders.length > 0 && <section>
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2"><Folder size={15} className="text-accent" /><h2 className="text-xs font-display text-muted uppercase tracking-widest">{t('Your Folders')}</h2></div>
-        <button type="button" onClick={() => loadHomeFolders(true).catch(error => showToast(error?.message || t('Could not refresh music folders')))}
-          disabled={folderRefreshLoading} aria-label={t('Refresh folders')} title={t('Refresh folders')}
-          className="inline-flex items-center gap-1.5 text-xs text-muted hover:text-white disabled:opacity-50">
-          <RefreshCw size={13} className={folderRefreshLoading ? 'animate-spin' : ''} />{t('Refresh')}
-        </button>
-      </div>
-      <div className="grid grid-cols-2 gap-3 @md:grid-cols-3">
-        {homeFolders.map(folder => (
-          <motion.button key={`${folder.root}:${folder.path}`} type="button" whileHover={{ y: -2 }}
-            onClick={() => navigate('/library', { state: { openFolder: folder.path, openRoot: folder.root } })}
-            aria-label={`${t('Open folder')}: ${folder.name}`}
-            className="group min-w-0 overflow-hidden rounded-xl border border-border bg-elevated text-left transition-colors hover:border-accent/40">
-            <div className="relative aspect-square overflow-hidden bg-card">
-              <FolderArtwork folder={folder} />
-              {!folder.artwork_path && !folder.artwork_tracks?.length && <Folder size={38} className="absolute inset-0 m-auto text-muted" />}
-              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/35 to-transparent px-3 pb-3 pt-10">
-                <p className="truncate text-sm font-medium text-white">{folder.name}</p>
-                <p className="mt-0.5 text-xs text-white/70">{plural(folder.trackCount, 'track')}</p>
-              </div>
-            </div>
-          </motion.button>
-        ))}
-      </div>
-    </section>}
     {hasLocalHomeContent && visibleLocalSections.length === 0 && (
       <div className="py-10 text-center space-y-3" data-local-home-empty>
         <p className="text-sm text-muted">{t("All Local Home sections are hidden.")}</p>

@@ -13,9 +13,10 @@ import {
   writeLocalHomeLayout,
 } from '../src/localHomeLayout.mjs'
 
-test('Local Home defaults and titles cover Made for you, Your Mixes, Suggested for You, and Recently Added', () => {
-  assert.deepEqual(LOCAL_HOME_SECTION_DEFAULTS, ['madeForYou', 'mixes', 'suggestions', 'recent'])
+test('Local Home defaults and titles cover Made for you, Your Folders, Suggested for You, Recently Added, and Your Mixes', () => {
+  assert.deepEqual(LOCAL_HOME_SECTION_DEFAULTS, ['madeForYou', 'folders', 'suggestions', 'recent', 'mixes'])
   assert.equal(LOCAL_HOME_SECTION_TITLES.madeForYou, 'Made for you')
+  assert.equal(LOCAL_HOME_SECTION_TITLES.folders, 'Your Folders')
   assert.equal(LOCAL_HOME_SECTION_TITLES.mixes, 'Your Mixes')
   assert.equal(LOCAL_HOME_SECTION_TITLES.suggestions, 'Suggested for You')
   assert.equal(LOCAL_HOME_SECTION_TITLES.recent, 'Recently Added')
@@ -26,11 +27,11 @@ test('reorder and disable are independent, and restore recovers missing/unknown 
     order: ['recent', 'mixes', 'recent', 'removed'],
     hidden: ['mixes', 'removed'],
   })
-  assert.deepEqual(restored.order, ['recent', 'mixes', 'madeForYou', 'suggestions'])
+  assert.deepEqual(restored.order, ['recent', 'folders', 'mixes', 'madeForYou', 'suggestions'])
   assert.deepEqual(restored.hidden, ['mixes'])
-  assert.deepEqual(visibleLocalHomeSectionIds(restored), ['recent', 'madeForYou', 'suggestions'])
+  assert.deepEqual(visibleLocalHomeSectionIds(restored), ['recent', 'folders', 'madeForYou', 'suggestions'])
 
-  const moved = moveLocalHomeSection(restored, 3, 0)
+  const moved = moveLocalHomeSection(restored, 4, 0)
   assert.equal(moved.order[0], 'suggestions')
   assert.deepEqual(moved.hidden, ['mixes'])
 

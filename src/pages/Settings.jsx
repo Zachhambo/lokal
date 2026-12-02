@@ -2766,7 +2766,7 @@ activeCategory === 'data' ? usersTried
 
       {inCategory('appearance') && (
       <Section title={t("Navigation")}>
-        <Row label={t("State Persistence")} desc={t("Remember the last page, Library and Artists views, sidebar collapse and widths, and scroll position after fully quitting and reopening Lokal. Off by default; no library data or artwork is stored.")}>
+        <Row label={t("State Persistence")} desc={t("Remember the last page, Library, Albums and Artists views, sidebar collapse and widths, and scroll position after fully quitting and reopening Lokal. Off by default; no library data or artwork is stored.")}>
           <button
             type="button"
             role="switch"

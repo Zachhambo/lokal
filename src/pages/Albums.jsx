@@ -1,12 +1,12 @@
 import { fewerRepeatsShuffle, shuffleHistory } from '../fewerRepeatsShuffle.js'
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { ArrowLeft, Check, Clock, Disc3, Download, Globe, ListEnd, Loader2, Play, Plus, Search, Shuffle, Trash2, Radio, Gem } from 'lucide-react'
+import { ArrowLeft, Check, Clock, Disc3, Download, Globe, Grid2x2, ListEnd, Loader2, Play, Plus, Search, Shuffle, Trash2, Radio, Gem } from 'lucide-react'
 import { usePlayerStore, useAppStore } from '../store/player'
 import { useShallow } from 'zustand/react/shallow'
 import { api, peekSettings } from '../api'
-import { peekCache, writeCache, usePageReady } from '../pageCache'
+import { peekCache, writeCache, useCachedState, usePageReady } from '../pageCache'
 import { makeAlbumContext } from '../playbackContext'
 import FadeImg from '../components/FadeImg'
 import ImageZoom from '../components/ImageZoom'
@@ -29,8 +29,25 @@ import { loadSavedOnlineAlbums, onlineReleaseKey, setOnlineAlbumSaved, useSavedO
 import { showToast } from '../components/Toaster'
 import ContextMenu, { useContextMenu } from '../components/ContextMenu'
 import { useTranslation } from '../i18n'
+import { albumTimelineDecade, albumTimelineReleaseTypes, availableAlbumTimelineDecades, buildAlbumTimeline } from '../albumTimeline.mjs'
 
+const TIMELINE_COVER_SIZE = 70
+const TIMELINE_RELEASE_TYPE_OVERRIDES_KEY = 'lokal-albums-timeline-release-type-overrides'
 const shuffledList = list => fewerRepeatsShuffle(list, shuffleHistory.recentIds)
+const artistHue = name => {
+  let hash = 0
+  for (const character of String(name || '')) hash = (hash * 31 + character.charCodeAt(0)) | 0
+  return Math.abs(hash) % 360
+}
+
+function readTimelineReleaseTypeOverrides() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(TIMELINE_RELEASE_TYPE_OVERRIDES_KEY) || '{}')
+    return stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {}
+  } catch {
+    return {}
+  }
+}
 
 function getAlbumArtwork(album) {
   return album?.savedOnline ? album.artwork_url : api.albumArtURL(album)
@@ -153,6 +170,11 @@ function AlbumCard({ album, onClick, onPlay, onContextMenu, selected = false }) 
 
 export default function Albums() {
   const { t } = useTranslation()
+  const [viewMode, setViewMode] = useCachedState('albums:view', 'timeline')
+  const [timelineDecadeChoice, setTimelineDecadeChoice] = useState(null)
+  const [timelineReleaseTypeOverrides, setTimelineReleaseTypeOverrides] = useState(readTimelineReleaseTypeOverrides)
+  const [expandedTimelineArtists, setExpandedTimelineArtists] = useState(() => new Set())
+  const timelineViewportRef = useRef(null)
   // Last visit's releases (and the settings already read) paint at once on
   // the way back, instead of "Loading releases..." first; they refresh quietly.
   const [albums, setAlbumsState] = useState(() => peekCache('albums:all') || [])
@@ -352,6 +374,94 @@ export default function Albums() {
 
   const releaseTypes = useMemo(() => releaseTypeCounts(filteredAlbums), [filteredAlbums])
   const groupedAlbums = useMemo(() => groupReleases(filteredAlbums, shownTypes).map(group => ({ key: group.type, label: group.label, items: group.items })), [filteredAlbums, shownTypes])
+  const shownAlbums = useMemo(() => groupedAlbums.flatMap(group => group.items), [groupedAlbums])
+  const availableTimelineAlbums = useMemo(
+    () => visibleLibrary,
+    [visibleLibrary]
+  )
+  const timelineDecades = useMemo(() => availableAlbumTimelineDecades(availableTimelineAlbums), [availableTimelineAlbums])
+  const timelineDecade = timelineDecadeChoice !== null && timelineDecades.includes(timelineDecadeChoice)
+    ? timelineDecadeChoice : timelineDecades[0] ?? null
+  const timelineShownTypes = useMemo(
+    () => albumTimelineReleaseTypes(timelineDecade, timelineReleaseTypeOverrides),
+    [timelineDecade, timelineReleaseTypeOverrides]
+  )
+  const timelineDecadeIndex = timelineDecades.indexOf(timelineDecade)
+  const earlierTimelineDecade = timelineDecades[timelineDecadeIndex + 1] ?? null
+  const laterTimelineDecade = timelineDecades[timelineDecadeIndex - 1] ?? null
+  const timelineAlbums = useMemo(
+    () => timelineDecade === null ? [] : groupReleases(filteredAlbums, timelineShownTypes)
+      .flatMap(group => group.items)
+      .filter(album => albumTimelineDecade(album.year) === timelineDecade),
+    [filteredAlbums, timelineDecade, timelineShownTypes]
+  )
+  const toggleTimelineReleaseType = type => {
+    const shown = !timelineShownTypes.has(type)
+    setTimelineReleaseTypeOverrides(current => {
+      const next = { ...current, [type]: shown }
+      try {
+        localStorage.setItem(TIMELINE_RELEASE_TYPE_OVERRIDES_KEY, JSON.stringify(next))
+      } catch {}
+      return next
+    })
+  }
+  const albumTimeline = useMemo(
+    () => buildAlbumTimeline(timelineAlbums, undefined, timelineDecade),
+    [timelineAlbums, timelineDecade]
+  )
+  const timelineColumns = useMemo(() => {
+    const stackWidth = count => {
+      const visibleCount = Math.min(count, 3)
+      const offset = visibleCount > 1 ? Math.min(8, 16 / (visibleCount - 1)) : 0
+      return TIMELINE_COVER_SIZE + offset * (visibleCount - 1) + 4
+    }
+    const yearWidths = albumTimeline.years.map(year => {
+      const maxCount = Math.max(1, ...albumTimeline.rows.map(artist =>
+        artist.albums.filter(album => album.timelineYear === year).length
+      ))
+      return Math.max(64, stackWidth(maxCount))
+    })
+    const unknownCount = Math.max(0, ...albumTimeline.rows.map(artist =>
+      artist.albums.filter(album => album.timelineYear === null).length
+    ))
+    const unknownWidth = unknownCount ? stackWidth(unknownCount) : 0
+    return {
+      yearWidths,
+      unknownWidth,
+    }
+  }, [albumTimeline])
+  const timelineGridTemplate = `11rem${timelineColumns.yearWidths.length
+    ? ` ${timelineColumns.yearWidths.map(width => `minmax(${width}px, 1fr)`).join(' ')}`
+    : ''}${timelineColumns.unknownWidth ? ` ${timelineColumns.unknownWidth}px` : ''}`
+  useLayoutEffect(() => {
+    if (viewMode !== 'timeline' || selectedAlbum || loadingAlbums || !albumTimeline.rows.length) return
+    const viewport = timelineViewportRef.current
+    if (viewport) viewport.scrollLeft = viewport.scrollWidth
+  }, [viewMode, selectedAlbum, loadingAlbums, albumTimeline.rows.length, timelineDecade])
+  const toggleTimelineArtist = name => setExpandedTimelineArtists(current => {
+    const next = new Set(current)
+    if (next.has(name)) next.delete(name)
+    else next.add(name)
+    return next
+  })
+
+  useEffect(() => {
+    if (viewMode !== 'timeline' || selectedAlbum) return
+    const handleTimelineKeyDown = event => {
+      const target = event.target
+      if (target instanceof HTMLElement &&
+        (target.isContentEditable || ['INPUT', 'SELECT', 'TEXTAREA'].includes(target.tagName))) return
+      if (event.key === 'ArrowLeft' && earlierTimelineDecade !== null) {
+        event.preventDefault()
+        setTimelineDecadeChoice(earlierTimelineDecade)
+      } else if (event.key === 'ArrowRight' && laterTimelineDecade !== null) {
+        event.preventDefault()
+        setTimelineDecadeChoice(laterTimelineDecade)
+      }
+    }
+    window.addEventListener('keydown', handleTimelineKeyDown)
+    return () => window.removeEventListener('keydown', handleTimelineKeyDown)
+  }, [viewMode, selectedAlbum, earlierTimelineDecade, laterTimelineDecade])
 
   useEffect(() => {
     if (!selectedAlbum?.title) return
@@ -397,9 +507,12 @@ export default function Albums() {
     },
   })
   const { menu } = releases
-  const shownAlbums = useMemo(() => groupedAlbums.flatMap(group => group.items), [groupedAlbums])
-  const shownKeys = useMemo(() => shownAlbums.filter(album => !album.savedOnline).map(releaseKey), [shownAlbums])
-  const releasesFor = (keys) => shownAlbums.filter(album => keys.includes(releaseKey(album)))
+  const visibleAlbumsForActions = useMemo(
+    () => viewMode === 'timeline' ? albumTimeline.rows.flatMap(artist => artist.albums) : shownAlbums,
+    [viewMode, albumTimeline, shownAlbums]
+  )
+  const shownKeys = useMemo(() => visibleAlbumsForActions.filter(album => !album.savedOnline).map(releaseKey), [visibleAlbumsForActions])
+  const releasesFor = (keys) => visibleAlbumsForActions.filter(album => keys.includes(releaseKey(album)))
   const releaseSelection = useSelection(shownKeys, { onDelete: (keys) => releases.askDelete(releasesFor(keys)) })
   const selectedReleases = () => releasesFor([...releaseSelection.selected])
   const openReleaseMenu = (event, album) => {
@@ -433,6 +546,36 @@ export default function Albums() {
   }
 
   const openSavedAlbum = album => navigate(onlineAlbumPath({ artist: album.artist, album: album.title, albumId: album.albumId, provider: album.provider, sourceAlbumId: album.sourceAlbumId, catalogue: album.catalogue, catalogueId: album.catalogueId }), { state: { artwork: album.artwork_url } })
+  const openAlbumRelease = (album, event) => {
+    if (album.savedOnline) openSavedAlbum(album)
+    else if (!releaseSelection.click(releaseKey(album), event)) navigate('/albums', { state: { album } })
+  }
+  const playAlbumFromCard = (album, event) => {
+    if (album.savedOnline) playAlbumRelease(album)
+    else if (!releaseSelection.click(releaseKey(album), event)) playAlbumRelease(album)
+  }
+  const renderTimelineAlbum = (album, index, glow) => {
+    const key = releaseKey(album)
+    const selected = releaseSelection.has(key)
+    const artwork = getAlbumArtwork(album)
+    return (
+      <div key={`${key}-${index}`} onContextMenu={event => openReleaseMenu(event, album)}
+        className="group/timeline relative z-10 shrink-0 overflow-hidden rounded-lg bg-card transition-transform duration-200 hover:z-20 hover:scale-110"
+        style={{
+          height: TIMELINE_COVER_SIZE,
+          width: TIMELINE_COVER_SIZE,
+          boxShadow: glow,
+        }}>
+        <button type="button" onClick={event => { event.stopPropagation(); openAlbumRelease(album, event) }}
+          aria-label={t('Open album {album}', { album: album.title })}
+          aria-pressed={selected} title={`${album.title}${album.year ? ` · ${album.year}` : ''}`}
+          className="absolute inset-0">
+          {artwork ? <FadeImg src={artwork} alt="" className="h-full w-full object-cover" /> : <Disc3 size={20} className="m-auto h-full text-muted" />}
+        </button>
+        <CoverPlay label={t('Play {album}', { album: album.title })} onPlay={event => playAlbumFromCard(album, event)} iconClassName="h-8 w-8" />
+      </div>
+    )
+  }
 
   const playAlbumRelease = async (album) => {
     if (album.savedOnline) {
@@ -482,20 +625,48 @@ export default function Albums() {
             </div>
 
             <div className="flex items-center gap-2 justify-start @sm:justify-end">
-              <ReleaseTypeFilter types={releaseTypes} shown={shownTypes} onToggle={toggleType} />
-              <label className="text-[11px] text-muted uppercase tracking-[0.16em]">{t("Sort")}</label>
-              <select
-                value={settings.album_sort_mode || 'default'}
-                onChange={(e) => {
-                  const v = e.target.value
-                  setSettings((s) => ({ ...s, album_sort_mode: v }))
-                  api.saveSettings({ ...settings, album_sort_mode: v })
-                }}
-                className="bg-elevated/90 border border-border rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-accent/50"
-              >
-                <option value="default">{t("Default")}</option>
-                <option value="newest">{t("Newest")}</option>
-              </select>
+              <ReleaseTypeFilter
+                types={releaseTypes}
+                shown={viewMode === 'timeline' ? timelineShownTypes : shownTypes}
+                onToggle={viewMode === 'timeline' ? toggleTimelineReleaseType : toggleType}
+              />
+              <div role="group" aria-label={t('Album view')} className="flex items-center gap-0.5 rounded-xl border border-border bg-elevated/90 p-1">
+                <button type="button" aria-pressed={viewMode === 'timeline'} aria-label={t('Timeline view')}
+                  onClick={() => setViewMode('timeline')} title={t('Timeline view')}
+                  className={`rounded-lg p-1.5 transition-colors ${viewMode === 'timeline' ? 'bg-accent/20 text-accent' : 'text-muted hover:text-white'}`}>
+                  <Clock size={15} />
+                </button>
+                <button type="button" aria-pressed={viewMode === 'grid'} aria-label={t('Grid view')}
+                  onClick={() => setViewMode('grid')} title={t('Grid view')}
+                  className={`rounded-lg p-1.5 transition-colors ${viewMode === 'grid' ? 'bg-accent/20 text-accent' : 'text-muted hover:text-white'}`}>
+                  <Grid2x2 size={15} />
+                </button>
+              </div>
+              {viewMode === 'timeline' ? (
+                <select aria-label="Decade" title="Decade"
+                  value={timelineDecade === null ? '' : String(timelineDecade)}
+                  disabled={!timelineDecades.length}
+                  onChange={event => setTimelineDecadeChoice(event.target.value ? Number(event.target.value) : null)}
+                  className="bg-elevated/90 border border-border rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-accent/50 disabled:opacity-50">
+                  {timelineDecades.length
+                    ? timelineDecades.map(decade => <option key={decade} value={decade}>{decade}s</option>)
+                    : <option value="">No decades</option>}
+                </select>
+              ) : <>
+                <label className="text-[11px] text-muted uppercase tracking-[0.16em]">{t("Sort")}</label>
+                <select
+                  value={settings.album_sort_mode || 'default'}
+                  onChange={(e) => {
+                    const v = e.target.value
+                    setSettings((s) => ({ ...s, album_sort_mode: v }))
+                    api.saveSettings({ ...settings, album_sort_mode: v })
+                  }}
+                  className="bg-elevated/90 border border-border rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-accent/50"
+                >
+                  <option value="default">{t("Default")}</option>
+                  <option value="newest">{t("Newest")}</option>
+                </select>
+              </>}
             </div>
           </div>
         </div>
@@ -643,7 +814,149 @@ export default function Albums() {
               actions={releases.barActions(selectedReleases())}
             />
             {groupedAlbums.length === 0 && <p className="text-sm text-muted">{t("No releases of the types chosen.")}</p>}
-            {groupedAlbums.map((group) => (
+            {viewMode === 'timeline' && albumTimeline.rows.length > 0 && (
+              <div ref={timelineViewportRef} tabIndex={0} aria-label="Albums timeline" aria-keyshortcuts="ArrowLeft ArrowRight"
+                className="w-full overflow-x-auto rounded-2xl border border-border bg-elevated/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50" data-album-timeline>
+                <div className="min-w-full w-max">
+                  <div className="grid border-b border-border bg-elevated/80 text-[11px] font-display uppercase tracking-wider text-muted"
+                    style={{ gridTemplateColumns: timelineGridTemplate }}>
+                    <div className="sticky left-0 z-20 flex items-center gap-2 bg-elevated px-3 py-3">
+                      <button type="button" aria-label="Move to earlier decade" title="Earlier decade"
+                        disabled={earlierTimelineDecade === null}
+                        onClick={() => setTimelineDecadeChoice(earlierTimelineDecade)}
+                        className="rounded-md p-1 text-muted transition-colors hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-30">
+                        <ArrowLeft size={14} />
+                      </button>
+                      <span>{t('Artists')}</span>
+                    </div>
+                    {albumTimeline.years.map((year, index) => (
+                      <div key={year} className={`relative border-l border-border/60 px-1 py-3 text-center tabular-nums ${index === albumTimeline.years.length - 1 ? 'border-r pr-6' : ''}`}>
+                        {year % 5 === 0 ? year : ''}
+                        {index === albumTimeline.years.length - 1 && (
+                          <button type="button" aria-label="Move to later decade" title="Later decade"
+                            disabled={laterTimelineDecade === null}
+                            onClick={() => setTimelineDecadeChoice(laterTimelineDecade)}
+                            className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted transition-colors hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-30">
+                            <ArrowLeft size={14} className="rotate-180" />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                    {!!timelineColumns.unknownWidth && <div className="border-l border-border/60 px-2 py-3 text-center">{t('Unknown year')}</div>}
+                  </div>
+                  {albumTimeline.rows.map(artist => {
+                    const byYear = new Map()
+                    const undated = []
+                    const hue = artistHue(artist.name)
+                    const color = `hsl(${hue} 72% 62%)`
+                    const coverGlow = `0 0 0 2px hsl(${hue} 72% 62% / 24%), 0 0 10px hsl(${hue} 72% 62% / 24%)`
+                    const expanded = expandedTimelineArtists.has(artist.name)
+                    for (const album of artist.albums) {
+                      if (album.timelineYear === null) undated.push(album)
+                      else {
+                        if (!byYear.has(album.timelineYear)) byYear.set(album.timelineYear, [])
+                        byYear.get(album.timelineYear).push(album)
+                      }
+                    }
+                    const maxStack = Math.max(1, undated.length, ...[...byYear.values()].map(releases => releases.length))
+                    const rowHeight = expanded
+                      ? Math.max(72, maxStack * (TIMELINE_COVER_SIZE + 2) + 8)
+                      : Math.max(72, TIMELINE_COVER_SIZE + 12)
+                    const renderYearReleases = (releases, year) => {
+                      if (expanded || releases.length < 2) {
+                        return releases.map((album, index) => renderTimelineAlbum(album, index, coverGlow))
+                      }
+                      const stackReleases = releases.slice(0, 3)
+                      const offset = stackReleases.length > 1 ? Math.min(8, 16 / (stackReleases.length - 1)) : 0
+                      return (
+                        <div role="button" tabIndex={0} aria-expanded={false}
+                          aria-label={t('Expand {artist} albums', { artist: artist.name })}
+                          title={`${artist.name} · ${year ?? t('Unknown year')}`}
+                          onClick={event => { event.stopPropagation(); toggleTimelineArtist(artist.name) }}
+                          onKeyDown={event => {
+                            if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
+                              event.preventDefault()
+                              toggleTimelineArtist(artist.name)
+                            }
+                          }}
+                          onContextMenu={event => openReleaseMenu(event, releases[0])}
+                          className="relative shrink-0 cursor-pointer transition-transform duration-200 hover:z-20 hover:scale-110"
+                          style={{
+                            width: TIMELINE_COVER_SIZE + offset * (stackReleases.length - 1) + 4,
+                            height: TIMELINE_COVER_SIZE + 4,
+                          }}>
+                          {stackReleases.map((album, index) => {
+                            const artwork = getAlbumArtwork(album)
+                            return (
+                              <div key={`${releaseKey(album)}-${index}`} aria-hidden={index > 0}
+                                className="absolute overflow-hidden rounded-lg bg-card"
+                                style={{
+                                  width: TIMELINE_COVER_SIZE,
+                                  height: TIMELINE_COVER_SIZE,
+                                  left: `${index * offset}px`,
+                                  top: 0,
+                                  zIndex: stackReleases.length - index,
+                                  boxShadow: coverGlow,
+                                }}>
+                                {artwork ? <FadeImg src={artwork} alt="" className="h-full w-full object-cover" /> : <Disc3 size={20} className="m-auto h-full text-muted" />}
+                              </div>
+                            )
+                          })}
+                        </div>
+                      )
+                    }
+                    return (
+                      <motion.div key={artist.name} layout="position" transition={{ layout: { duration: 0.28, ease: 'easeInOut' } }}
+                        onClick={() => toggleTimelineArtist(artist.name)}
+                        onKeyDown={event => {
+                          if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
+                            event.preventDefault()
+                            toggleTimelineArtist(artist.name)
+                          }
+                        }}
+                        role="group" tabIndex={0} aria-expanded={expanded}
+                        aria-label={t(expanded ? 'Collapse {artist} albums' : 'Expand {artist} albums', { artist: artist.name })}
+                        className="relative grid min-h-[4.25rem] cursor-pointer border-b border-border/50 transition-colors hover:bg-white/[0.02] last:border-b-0"
+                        style={{ gridTemplateColumns: timelineGridTemplate, minHeight: rowHeight }}>
+                        <button type="button" aria-expanded={expanded}
+                          aria-label={t(expanded ? 'Collapse {artist} albums' : 'Expand {artist} albums', { artist: artist.name })}
+                          title={t(expanded ? 'Collapse {artist} albums' : 'Expand {artist} albums', { artist: artist.name })}
+                          onClick={event => { event.stopPropagation(); toggleTimelineArtist(artist.name) }}
+                          className="absolute left-44 top-1/2 z-0 h-2 -translate-y-1/2 cursor-pointer rounded-full opacity-60 transition-opacity hover:opacity-100"
+                          style={{ backgroundColor: color, right: timelineColumns.unknownWidth }} />
+                        <div className="sticky left-0 z-30 flex min-w-0 items-center gap-2 bg-surface px-3 py-2">
+                          <button type="button" aria-expanded={expanded}
+                            aria-label={t(expanded ? 'Collapse {artist} albums' : 'Expand {artist} albums', { artist: artist.name })}
+                            title={t(expanded ? 'Collapse {artist} albums' : 'Expand {artist} albums', { artist: artist.name })}
+                            onClick={event => { event.stopPropagation(); toggleTimelineArtist(artist.name) }}
+                            className="flex h-4 w-4 shrink-0 items-center justify-center">
+                            <span className="h-2 w-2 rounded-full transition-transform hover:scale-150" style={{ backgroundColor: color }} />
+                          </button>
+                          <span title={`${artist.name} · ${artist.albums.length} releases`}
+                            className="min-w-0 flex-1 truncate text-sm font-medium text-white">{artist.name}</span>
+                          <span className="shrink-0 text-xs tabular-nums text-muted">{artist.albums.length}</span>
+                        </div>
+                        {albumTimeline.years.map((year, index) => (
+                          <div key={year} className={`relative z-[1] flex flex-col items-center justify-center gap-0.5 border-l border-border/30 py-1 hover:z-[5] ${index === albumTimeline.years.length - 1 ? 'border-r-2 border-border/70' : ''}`}>
+                            {renderYearReleases(byYear.get(year) || [], year)}
+                          </div>
+                        ))}
+                        {!!timelineColumns.unknownWidth && (
+                          <div className="flex flex-col items-center justify-center gap-0.5 border-l border-border/30 py-1">
+                            {renderYearReleases(undated, null)}
+                          </div>
+                        )}
+                        {viewMode === 'timeline' && shownAlbums.length > 0 && albumTimeline.rows.length === 0 && (
+                          <p className="py-10 text-center text-sm text-muted">No albums found for the selected decade.</p>
+                        )}
+                      </motion.div>
+                    )
+                  })}
+                </div>
+                {albumTimeline.artistCount > albumTimeline.rows.length && <p className="border-t border-border px-3 py-2 text-xs text-muted">{t('Showing the 25 artists with the most releases.')}</p>}
+              </div>
+            )}
+            {viewMode === 'grid' && groupedAlbums.map((group) => (
               <section key={group.key} className="space-y-4">
                 <div className="flex items-end justify-between gap-4">
                   <div>
@@ -658,14 +971,8 @@ export default function Albums() {
                       album={album}
                       selected={releaseSelection.has(releaseKey(album))}
                       // Ctrl/Cmd or Shift + click selects instead of opening or playing.
-                      onClick={(event) => {
-                        if (album.savedOnline) openSavedAlbum(album)
-                        else if (!releaseSelection.click(releaseKey(album), event)) navigate('/albums', { state: { album } })
-                      }}
-                      onPlay={(event) => {
-                        if (album.savedOnline) playAlbumRelease(album)
-                        else if (!releaseSelection.click(releaseKey(album), event)) playAlbumRelease(album)
-                      }}
+                      onClick={event => openAlbumRelease(album, event)}
+                      onPlay={event => playAlbumFromCard(album, event)}
                       onContextMenu={(event) => openReleaseMenu(event, album)}
                     />
                   ))}
