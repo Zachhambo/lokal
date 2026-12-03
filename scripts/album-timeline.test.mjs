@@ -28,6 +28,8 @@ test('Albums page starts in timeline mode and includes the grid view option', ()
   assert.match(albumsPage, /event\.key === 'ArrowRight'/)
   assert.match(albumsPage, /const TIMELINE_COVER_SIZE = \d+/)
   assert.match(albumsPage, /shown=\{viewMode === 'timeline' \? timelineShownTypes : shownTypes\}/)
+  assert.match(albumsPage, /viewMode === 'timeline' && albumTimeline\.rows\.length === 0/)
+  assert.match(albumsPage, /\[decadeKey\]: \{ \.\.\.\(current\[decadeKey\] \|\| \{\}\), \[type\]: shown \}/)
 })
 
 test('timeline defaults to albums plus EPs and singles before 2000, and albums from 2000 onward', () => {
@@ -37,8 +39,17 @@ test('timeline defaults to albums plus EPs and singles before 2000, and albums f
 })
 
 test('timeline release-type choices override decade defaults', () => {
-  assert.deepEqual([...albumTimelineReleaseTypes(2010, { ep: true, single: true, album: false })], ['ep', 'single'])
-  assert.deepEqual([...albumTimelineReleaseTypes(1990, { ep: false, single: false })], ['album'])
+  assert.deepEqual([...albumTimelineReleaseTypes(2010, { 2010: { ep: true, single: true, album: false } })], ['ep', 'single'])
+  assert.deepEqual([...albumTimelineReleaseTypes(1990, { 1990: { ep: false, single: false } })], ['album'])
+})
+
+test('release-type choices in one decade do not change defaults in another', () => {
+  const overrides = { 1990: { ep: false, single: false }, 2010: { single: true } }
+
+  assert.deepEqual([...albumTimelineReleaseTypes(1990, overrides)], ['album'])
+  assert.deepEqual([...albumTimelineReleaseTypes(2000, overrides)], ['album'])
+  assert.deepEqual([...albumTimelineReleaseTypes(2010, overrides)], ['album', 'single'])
+  assert.deepEqual([...albumTimelineReleaseTypes(2010, { single: true })], ['album'])
 })
 
 test('timeline stacks toggle the full artist row, with the colored line as a control', () => {
@@ -97,6 +108,19 @@ test('decade filtering ranks only that decade and provides a full ten-year axis'
   assert.deepEqual(timeline.rows.map(artist => artist.name), ['2010s artist'])
   assert.equal(timeline.rows[0].albums.length, 3)
   assert.deepEqual(timeline.years, [2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019])
+})
+
+test('large decade timelines compute year bounds without overflowing arguments', () => {
+  const albums = Array.from({ length: 130_000 }, () => ({
+    album_artist: 'One Artist',
+    title: 'Release',
+    year: 2001,
+  }))
+
+  const timeline = buildAlbumTimeline(albums, ALBUM_TIMELINE_ARTIST_LIMIT, 2000)
+
+  assert.equal(timeline.rows[0].albums.length, albums.length)
+  assert.deepEqual(timeline.years, [2000, 2001, 2002, 2003, 2004, 2005, 2006, 2007, 2008, 2009])
 })
 
 test('current decade axis ends at the present or latest dated release', () => {

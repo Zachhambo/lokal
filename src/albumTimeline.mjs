@@ -25,7 +25,8 @@ export function albumTimelineReleaseTypes(decadeStart, overrides = {}) {
     types.add('ep')
     types.add('single')
   }
-  for (const [type, shown] of Object.entries(overrides || {})) {
+  const decadeOverrides = Number.isInteger(decadeStart) ? overrides?.[decadeStart] : null
+  for (const [type, shown] of Object.entries(decadeOverrides || {})) {
     if (typeof shown !== 'boolean') continue
     if (shown) types.add(type)
     else types.delete(type)
@@ -71,9 +72,17 @@ export function buildAlbumTimeline(albums = [], limit = ALBUM_TIMELINE_ARTIST_LI
     )
     .slice(0, Math.max(0, Number.isFinite(limit) ? Math.floor(limit) : ALBUM_TIMELINE_ARTIST_LIMIT))
 
-  const datedYears = rows.flatMap(artist => artist.albums.map(album => album.timelineYear).filter(year => year !== null))
-  const firstYear = datedYears.length ? Math.floor(Math.min(...datedYears) / 5) * 5 : null
-  const lastYear = datedYears.length ? Math.max(...datedYears) : null
+  let minimumYear = Infinity
+  let lastYear = -Infinity
+  for (const artist of rows) {
+    for (const album of artist.albums) {
+      if (album.timelineYear === null) continue
+      if (album.timelineYear < minimumYear) minimumYear = album.timelineYear
+      if (album.timelineYear > lastYear) lastYear = album.timelineYear
+    }
+  }
+  const firstYear = minimumYear === Infinity ? null : Math.floor(minimumYear / 5) * 5
+  if (lastYear === -Infinity) lastYear = null
   const years = Number.isInteger(decadeStart)
     ? Array.from(
       { length: Math.min(decadeStart + 9, Math.max(new Date().getFullYear(), lastYear ?? decadeStart)) - decadeStart + 1 },

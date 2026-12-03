@@ -324,10 +324,15 @@ function PageTransition({ gated = false, children }) {
   )
 }
 
+const PAGE_EXIT_WATCHDOG_MS = 1000
+
 function AnimatedRoutes() {
   const location = useLocation()
   const navigationType = useNavigationType()
   const routeKey = location.pathname === '/' || location.pathname.startsWith('/home/') ? 'home' : location.pathname
+  const [presenceVersion, setPresenceVersion] = useState(0)
+  const previousRouteKey = useRef(routeKey)
+  const exitWatchdog = useRef(null)
   // Every page scrolls inside the same <main>, so without this a page opened
   // from a scrolled-down one (e.g. Settings from the middle of Home) inherited
   // that scroll position. Reset once the old page has faded out -- resetting
@@ -337,14 +342,39 @@ function AnimatedRoutes() {
   useEffect(() => {
     resetOnEnter.current = navigationType !== 'POP'
   }, [routeKey, navigationType])
-  const handleExitComplete = () => {
+  const resetPageScroll = useCallback(() => {
     if (!resetOnEnter.current) return
     resetOnEnter.current = false
     const main = document.querySelector('main.flex-1.overflow-y-auto')
     if (main) main.scrollTop = 0
-  }
+  }, [])
+  const handleExitComplete = useCallback(() => {
+    if (exitWatchdog.current !== null) {
+      clearTimeout(exitWatchdog.current)
+      exitWatchdog.current = null
+    }
+    resetPageScroll()
+  }, [resetPageScroll])
+  useEffect(() => {
+    if (previousRouteKey.current === routeKey) return undefined
+    previousRouteKey.current = routeKey
+
+    // A stalled exit in wait mode would otherwise keep the next route unmounted.
+    const timer = setTimeout(() => {
+      if (exitWatchdog.current !== timer) return
+      exitWatchdog.current = null
+      setPresenceVersion(version => version + 1)
+      resetPageScroll()
+    }, PAGE_EXIT_WATCHDOG_MS)
+    exitWatchdog.current = timer
+
+    return () => {
+      clearTimeout(timer)
+      if (exitWatchdog.current === timer) exitWatchdog.current = null
+    }
+  }, [routeKey, resetPageScroll])
   return (
-    <AnimatePresence mode="wait" onExitComplete={handleExitComplete}>
+    <AnimatePresence key={presenceVersion} mode="wait" onExitComplete={handleExitComplete}>
       <Routes location={location} key={routeKey}>
         <Route path="/" element={<PageTransition gated><Home /></PageTransition>} />
         <Route path="/home/:tab/*" element={<PageTransition gated><Home /></PageTransition>} />

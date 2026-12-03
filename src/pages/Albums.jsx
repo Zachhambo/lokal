@@ -396,9 +396,14 @@ export default function Albums() {
     [filteredAlbums, timelineDecade, timelineShownTypes]
   )
   const toggleTimelineReleaseType = type => {
+    if (timelineDecade === null) return
+    const decadeKey = String(timelineDecade)
     const shown = !timelineShownTypes.has(type)
     setTimelineReleaseTypeOverrides(current => {
-      const next = { ...current, [type]: shown }
+      const next = {
+        ...current,
+        [decadeKey]: { ...(current[decadeKey] || {}), [type]: shown },
+      }
       try {
         localStorage.setItem(TIMELINE_RELEASE_TYPE_OVERRIDES_KEY, JSON.stringify(next))
       } catch {}
@@ -813,7 +818,10 @@ export default function Albums() {
               onClear={releaseSelection.clear}
               actions={releases.barActions(selectedReleases())}
             />
-            {groupedAlbums.length === 0 && <p className="text-sm text-muted">{t("No releases of the types chosen.")}</p>}
+            {viewMode === 'grid' && groupedAlbums.length === 0 && <p className="text-sm text-muted">{t("No releases of the types chosen.")}</p>}
+            {viewMode === 'timeline' && albumTimeline.rows.length === 0 && (
+              <p className="py-10 text-center text-sm text-muted">No albums found for the selected decade.</p>
+            )}
             {viewMode === 'timeline' && albumTimeline.rows.length > 0 && (
               <div ref={timelineViewportRef} tabIndex={0} aria-label="Albums timeline" aria-keyshortcuts="ArrowLeft ArrowRight"
                 className="w-full overflow-x-auto rounded-2xl border border-border bg-elevated/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50" data-album-timeline>
@@ -945,9 +953,6 @@ export default function Albums() {
                           <div className="flex flex-col items-center justify-center gap-0.5 border-l border-border/30 py-1">
                             {renderYearReleases(undated, null)}
                           </div>
-                        )}
-                        {viewMode === 'timeline' && shownAlbums.length > 0 && albumTimeline.rows.length === 0 && (
-                          <p className="py-10 text-center text-sm text-muted">No albums found for the selected decade.</p>
                         )}
                       </motion.div>
                     )
