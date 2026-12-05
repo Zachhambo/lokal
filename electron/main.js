@@ -350,6 +350,14 @@ function closesToTray() {
   }
 }
 
+function allowsSleepDuringPlayback() {
+  try {
+    return getDB().prepare("SELECT value FROM settings WHERE key = 'allow_sleep_during_playback'").get()?.value === '1'
+  } catch {
+    return false
+  }
+}
+
 // Settings > About > "Close to Tray": the close button hides the window
 // (its taskbar icon goes too) and leaves this tray icon to bring it back.
 let tray = null
@@ -495,6 +503,8 @@ function createWindow() {
       // learns it's minimized through 'window:visibility' instead, to pause
       // what nobody sees.
       backgroundThrottling: false,
+      // Electron 45+: allow users to opt into letting the OS sleep during audio playback.
+      disableWakeLocks: allowsSleepDuringPlayback(),
     },
   })
   mainWindow.webContents.on('render-process-gone', (_, details) => {
@@ -697,16 +707,25 @@ app.whenReady().then(async () => {
   try { registerFlowHandlers(ipcMain) } catch (e) { console.error('registerFlowHandlers:', e.message) }
   try { registerCastHandlers(ipcMain, { getWindow: () => mainWindow, powerSaveBlocker }) } catch (e) { console.error('registerCastHandlers:', e.message) }
   try { registerStreamProtocol(protocol, net) } catch (e) { console.error('registerStreamProtocol:', e.message) }
-  // Mornye repositories are refreshed at every launch (in the background,
-  // once the window has had time to open), so updates and new sources show
-  // without visiting Settings first.
-  setTimeout(() => {
+  // Pre-unlock the OS credential vault via Electron's async safeStorage API
+  // so subsequent synchronous addon storage reads never hit deprecated sync APIs.
+  try {
+    require('./mornye/packages').service(getDB()).storage.unlock().catch(() => {})
+  } catch {}
+  // Mornye repositories are refreshed and installed addons auto-updated at
+  // launch (once the window has had time to open) and every 6 hours while open.
+  const runMornyeRefresh = async (maxAgeMs) => {
     try {
       const packages = require('./mornye/packages').service(getDB())
+      await packages.storage.unlock().catch(() => {})
       // Only for people using Mornye sources: nothing is fetched otherwise.
-      if (packages.list().length || packages.repos().length > 1) packages.refreshDue(0).catch(e => console.error('Mornye repository refresh:', e.message))
+      if (packages.list().length || packages.repos().length > 1) {
+        await packages.refreshDue(maxAgeMs, { autoUpdate: true })
+      }
     } catch (e) { console.error('Mornye repository refresh:', e.message) }
-  }, 8000).unref?.()
+  }
+  setTimeout(() => { runMornyeRefresh(0) }, 8000).unref?.()
+  setInterval(() => { runMornyeRefresh(6 * 60 * 60 * 1000) }, 6 * 60 * 60 * 1000).unref?.()
 
 
   ipcMain.on('app:setAccentIcon', (_, dataUrl) => {
