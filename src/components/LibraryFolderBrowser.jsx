@@ -54,7 +54,7 @@ export default function LibraryFolderBrowser({
   filters = {},
 }) {
   const { t } = useTranslation()
-  const coverFlow = useAppearanceFlag('home_cover_flow')
+  const coverFlow = useAppearanceFlag('library_folder_cover_flow')
   const [data, setData] = useState(null)
   const [folderColumnSort, setFolderColumnSort] = useState(null)
   const [loading, setLoading] = useState(false)

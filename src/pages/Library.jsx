@@ -1,11 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
-import { LayoutGrid, List, Music, Search, X, Clock, Shuffle, Play, FolderPlus, Loader2 } from 'lucide-react'
+import { LayoutGrid, List, Music, Search, X, Clock, Shuffle, Play, FolderPlus, Loader2, Layers } from 'lucide-react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { usePlayerStore } from '../store/player'
 import TrackList from '../components/TrackList'
 import LibraryCoverArt from '../components/LibraryCoverArt'
-import ScanBanner from '../components/ScanBanner'
 import LibraryFolderBrowser from '../components/LibraryFolderBrowser'
 import { api } from '../api'
 import { useCachedState, usePageReady } from '../pageCache'
@@ -16,6 +15,7 @@ import { fetchAllTrackPages, shuffledLibraryTracks } from '../libraryHelpers'
 import { isMobileLinkedTrack, resolveMobileLinkedTracks } from '../mobileLinkedTracks'
 import { playRecommendationPool } from '../recommendationPlayback'
 import { playbackFallbackMessage } from '../recommendations'
+import { useAppearanceFlag } from '../appearanceFlags'
 
 function isVisibleLibraryTrack(track) {
   const path = String(track?.file_path || '')
@@ -71,9 +71,10 @@ export default function Library() {
   const [folderData, setFolderData] = useState(null)
   const [folderViewOverride, setFolderViewOverride] = useState(null)
   const [musicRoots, setMusicRoots] = useState([])
-  const [activeMusicRoot, setActiveMusicRoot] = useCachedState('library:activeMusicRoot', '')
   const [addingMusicFolder, setAddingMusicFolder] = useState(false)
   const [musicRootError, setMusicRootError] = useState('')
+  const [savingCoverFlow, setSavingCoverFlow] = useState(false)
+  const libraryCoverFlow = useAppearanceFlag('library_folder_cover_flow')
   const [loading, setLoading] = useState(false)
   const [loadingPlaybackTracks, setLoadingPlaybackTracks] = useState(false)
   const [hasMore, setHasMore] = useCachedState('library:hasMore', true)
@@ -90,7 +91,6 @@ export default function Library() {
       if (!live) return
       const roots = configuredRoots(settings || {})
       setMusicRoots(roots)
-      setActiveMusicRoot(current => roots.includes(current) ? current : (roots[0] || ''))
     }).catch(() => {})
     return () => { live = false }
   }, [])
@@ -124,7 +124,6 @@ export default function Library() {
     const selected = await api.openFolder()
     if (!selected || typeof selected !== 'string') return
     if (musicRoots.some(root => root.toLowerCase() === selected.toLowerCase())) {
-      setActiveMusicRoot(selected)
       setLibraryMode('advanced')
       return
     }
@@ -135,7 +134,6 @@ export default function Library() {
       if (result?.error) throw new Error(result.error)
       const savedRoots = Array.isArray(result?.folders) && result.folders.length ? result.folders : nextRoots
       setMusicRoots(savedRoots)
-      setActiveMusicRoot(selected)
       setLibraryMode('advanced')
       setFolderPath('')
       setFolderData(null)
@@ -145,6 +143,20 @@ export default function Library() {
       setMusicRootError(error?.message === 'Choose at least one existing music folder' ? t(error.message) : t('Could not add this music folder'))
     } finally {
       setAddingMusicFolder(false)
+    }
+  }
+  const toggleLibraryCoverFlow = async () => {
+    if (savingCoverFlow) return
+    setSavingCoverFlow(true)
+    try {
+      const result = await api.saveSettings({ library_folder_cover_flow: libraryCoverFlow ? '0' : '1' })
+      if (result?.error) throw new Error(result.error)
+      window.dispatchEvent(new Event('lokal:settings-saved'))
+    } catch (error) {
+      console.error('[Library] Could not update folder Cover Flow:', error)
+      showToast(t('Could not save Cover Flow setting'))
+    } finally {
+      setSavingCoverFlow(false)
     }
   }
   const playAllTracks = libraryMode === 'simple'
@@ -379,99 +391,75 @@ export default function Library() {
         </div>
       </div>
 
-      <ScanBanner />
-
-      <div className="flex flex-col items-start gap-3">
-        <div className="flex w-full flex-wrap items-center justify-between gap-3">
-          <p className="min-w-0 truncate text-xs text-muted font-display">
-            {libraryMode === 'simple'
-              ? (simpleSearch.trim() !== debouncedSimpleSearch || (loading && debouncedSimpleSearch)
-                  ? t('Searching…')
-                  : debouncedSimpleSearch
-                    ? tracks.length + (hasMore ? '+' : '') + ' ' + (tracks.length === 1 ? t('match') : t('matches'))
-                    : tracks.length + ' ' + t('loaded tracks'))
-              : folderData?.available
-                ? (folderSearch.trim() && folderData.matchCount != null
-                    ? `${folderData.matchCount} ${folderData.matchCount === 1 ? t('match') : t('matches')} · ${folderData.relativePath || folderData.rootName}`
-                    : `${folderData.totalTracks != null ? folderData.totalTracks : (folderData.tracks?.length || 0)} ${(folderData.totalTracks != null ? folderData.totalTracks : (folderData.tracks?.length || 0)) === 1 ? t('track') : t('tracks')} · ${folderData.relativePath || folderData.rootName}`)
-                : t('Browse your music folders')}
-          </p>
-          <div className="ml-auto flex min-w-0 items-center gap-2">
-            {api.isElectron && (
-              <button type="button" onClick={addMusicFolder} disabled={addingMusicFolder}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-border bg-elevated px-3 py-1.5 text-xs text-muted transition-colors hover:text-white disabled:opacity-50">
-                {addingMusicFolder ? <Loader2 size={13} className="animate-spin" /> : <FolderPlus size={13} />}
-                {addingMusicFolder ? t('Adding folder…') : t('Add music folder')}
+      <div className="flex w-full flex-wrap items-center gap-2">
+        {playAllTracks.length > 0 && (libraryMode === 'advanced' ? (
+          <>
+            <button onClick={() => playQueue(playAllTracks, 0, { type: 'library-folder' })} className="inline-flex items-center gap-2 rounded-full bg-accent px-5 py-2 text-sm font-medium text-base transition-opacity hover:opacity-90"><Play size={15} fill="currentColor" /> {t('Play')}</button>
+            <button onClick={() => playNextMany(playAllTracks)} className="inline-flex items-center gap-2 rounded-full border border-border px-4 py-2 text-sm text-white transition-colors hover:border-accent/50"><Clock size={15} /> {t('Play next')}</button>
+            <button onClick={() => { const list = shuffledLibraryTracks(playAllTracks); if (list.length) playQueue(list, 0, { type: 'library-folder' }) }} className="inline-flex items-center gap-2 rounded-full border border-border px-4 py-2 text-sm text-white transition-colors hover:border-accent/50"><Shuffle size={15} /> {t('Shuffle')}</button>
+          </>
+        ) : (
+          <>
+            <button onClick={() => runSimplePlaybackAction('play')} disabled={loadingPlaybackTracks} className="inline-flex items-center gap-2 rounded-full bg-accent px-5 py-2 text-sm font-medium text-base transition-opacity hover:opacity-90 disabled:opacity-50">
+              {loadingPlaybackTracks ? <Loader2 size={15} className="animate-spin" /> : <Play size={15} fill="currentColor" />}
+              {loadingPlaybackTracks ? t('Loading…') : t('Play All')}
+            </button>
+            <button onClick={() => runSimplePlaybackAction('next')} disabled={loadingPlaybackTracks} className="inline-flex items-center gap-2 rounded-full border border-border px-4 py-2 text-sm text-white transition-colors hover:border-accent/50 disabled:opacity-50"><Clock size={15} /> {t('Play next')}</button>
+            <button onClick={() => runSimplePlaybackAction('shuffle')} disabled={loadingPlaybackTracks} className="inline-flex items-center gap-2 rounded-full border border-border px-4 py-2 text-sm text-white transition-colors hover:border-accent/50 disabled:opacity-50"><Shuffle size={15} /> {t('Shuffle')}</button>
+          </>
+        ))}
+        <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
+          <div className="flex min-w-0 items-center gap-2 rounded-lg border border-border bg-elevated px-3 py-1.5 text-xs text-white">
+            <Search size={14} className="flex-shrink-0 text-muted" />
+            <input
+              type="text"
+              value={libraryMode === 'simple' ? simpleSearch : folderSearch}
+              onChange={e => libraryMode === 'simple' ? setSimpleSearch(e.target.value) : setFolderSearch(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Escape') { if (libraryMode === 'simple') setSimpleSearch(''); else setFolderSearch('') } }}
+              placeholder={libraryMode === 'simple' ? t("Search tracks…") : t("Search folders & tracks…")}
+              aria-label={libraryMode === 'simple' ? t("Search tracks") : t("Search folders and tracks")}
+              className="w-36 bg-transparent text-xs text-white outline-none placeholder:text-muted focus:w-48 transition-all @sm:w-44"
+            />
+            {(libraryMode === 'simple' ? simpleSearch : folderSearch) && (
+              <button type="button" onClick={() => { if (libraryMode === 'simple') setSimpleSearch(''); else setFolderSearch('') }} aria-label={t("Clear search")} className="flex-shrink-0 text-muted transition-colors hover:text-white">
+                <X size={13} />
               </button>
             )}
-            <div className="flex min-w-0 items-center gap-2 rounded-lg border border-border bg-elevated px-3 py-1.5 text-xs text-white">
-              <Search size={14} className="flex-shrink-0 text-muted" />
-              <input
-                type="text"
-                value={libraryMode === 'simple' ? simpleSearch : folderSearch}
-                onChange={e => libraryMode === 'simple' ? setSimpleSearch(e.target.value) : setFolderSearch(e.target.value)}
-                onKeyDown={e => { if (e.key === 'Escape') { if (libraryMode === 'simple') setSimpleSearch(''); else setFolderSearch('') } }}
-                placeholder={libraryMode === 'simple' ? t("Search tracks…") : t("Search folders & tracks…")}
-                aria-label={libraryMode === 'simple' ? t("Search tracks") : t("Search folders and tracks")}
-                className="w-36 bg-transparent text-xs text-white outline-none placeholder:text-muted focus:w-48 transition-all @sm:w-44"
-              />
-              {(libraryMode === 'simple' ? simpleSearch : folderSearch) && (
-                <button
-                  type="button"
-                  onClick={() => { if (libraryMode === 'simple') setSimpleSearch(''); else setFolderSearch('') }}
-                  aria-label={t("Clear search")}
-                  className="flex-shrink-0 text-muted transition-colors hover:text-white"
-                >
-                  <X size={13} />
-                </button>
-              )}
-            </div>
           </div>
-        </div>
-        <div className="flex w-full flex-wrap items-center gap-2">
-          {playAllTracks.length > 0 && (libraryMode === 'advanced' ? (
-            <>
-              <button onClick={() => playQueue(playAllTracks, 0, { type: 'library-folder' })} className="inline-flex items-center gap-2 rounded-full bg-accent px-5 py-2 text-sm font-medium text-base transition-opacity hover:opacity-90"><Play size={15} fill="currentColor" /> {t('Play')}</button>
-              <button onClick={() => playNextMany(playAllTracks)} className="inline-flex items-center gap-2 rounded-full border border-border px-4 py-2 text-sm text-white transition-colors hover:border-accent/50"><Clock size={15} /> {t('Play next')}</button>
-              <button onClick={() => { const list = shuffledLibraryTracks(playAllTracks); if (list.length) playQueue(list, 0, { type: 'library-folder' }) }} className="inline-flex items-center gap-2 rounded-full border border-border px-4 py-2 text-sm text-white transition-colors hover:border-accent/50"><Shuffle size={15} /> {t('Shuffle')}</button>
-            </>
-          ) : (
-            <>
-              <button onClick={() => runSimplePlaybackAction('play')} disabled={loadingPlaybackTracks} className="inline-flex items-center gap-2 rounded-full bg-accent px-5 py-2 text-sm font-medium text-base transition-opacity hover:opacity-90 disabled:opacity-50">
-                {loadingPlaybackTracks ? <Loader2 size={15} className="animate-spin" /> : <Play size={15} fill="currentColor" />}
-                {loadingPlaybackTracks ? t('Loading…') : t('Play All')}
-              </button>
-              <button onClick={() => runSimplePlaybackAction('next')} disabled={loadingPlaybackTracks} className="inline-flex items-center gap-2 rounded-full border border-border px-4 py-2 text-sm text-white transition-colors hover:border-accent/50 disabled:opacity-50"><Clock size={15} /> {t('Play next')}</button>
-              <button onClick={() => runSimplePlaybackAction('shuffle')} disabled={loadingPlaybackTracks} className="inline-flex items-center gap-2 rounded-full border border-border px-4 py-2 text-sm text-white transition-colors hover:border-accent/50 disabled:opacity-50"><Shuffle size={15} /> {t('Shuffle')}</button>
-            </>
-          ))}
+          {api.isElectron && (
+            <button type="button" onClick={addMusicFolder} disabled={addingMusicFolder}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-border bg-elevated px-3 py-1.5 text-xs text-muted transition-colors hover:text-white disabled:opacity-50">
+              {addingMusicFolder ? <Loader2 size={13} className="animate-spin" /> : <FolderPlus size={13} />}
+              {addingMusicFolder ? t('Adding folder…') : t('Add music folder')}
+            </button>
+          )}
+          {libraryMode === 'advanced' && (
+            <button
+              type="button"
+              aria-label={t('Cover Flow')}
+              aria-pressed={libraryCoverFlow}
+              disabled={savingCoverFlow}
+              onClick={() => { void toggleLibraryCoverFlow() }}
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs transition-colors disabled:opacity-50 ${libraryCoverFlow ? 'border-accent/40 bg-accent/15 text-accent' : 'border-border bg-elevated text-muted hover:text-white'}`}
+            >
+              <Layers size={13} />
+              {t('Cover Flow')}
+              <span>{libraryCoverFlow ? t('On') : t('Off')}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setLibraryMode(libraryMode === 'simple' ? 'advanced' : 'simple')}
             aria-pressed={libraryMode === 'advanced'}
-            className={`ml-auto inline-flex items-center rounded-full border px-4 py-2 text-sm transition-colors ${libraryMode === 'advanced' ? 'border-accent/40 bg-accent/15 text-accent' : 'border-border bg-elevated text-muted hover:text-white'}`}
+            className={`inline-flex items-center rounded-full border px-4 py-2 text-sm transition-colors ${libraryMode === 'advanced' ? 'border-accent/40 bg-accent/15 text-accent' : 'border-border bg-elevated text-muted hover:text-white'}`}
           >
-            {libraryMode === 'simple' ? t('Advanced') : t('Simple')}
+            {libraryMode === 'simple' ? t('Folders') : t('Tracks')}
           </button>
         </div>
       </div>
 
       {libraryMode === 'advanced' && (
         <>
-          {musicRoots.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card/60 px-3 py-2">
-              <label htmlFor="library-root-select" className="text-xs text-muted">{t('Music folder')}</label>
-              <select id="library-root-select" value={activeMusicRoot} onChange={event => {
-                setActiveMusicRoot(event.target.value)
-                setFolderPath('')
-                setFolderData(null)
-                setFolderSearch('')
-              }} className="min-w-0 max-w-full rounded-lg border border-border bg-card px-2 py-1.5 text-xs text-white">
-                {musicRoots.map(root => <option key={root} value={root}>{root.split(/[\\/]/).filter(Boolean).pop() || root}</option>)}
-              </select>
-              <span className="text-xs text-muted">{t('{n} folders', { n: musicRoots.length })}</span>
-            </div>
-          )}
           {musicRootError && <p className="text-xs text-red-400" role="alert">{musicRootError}</p>}
           <LibraryFolderBrowser
             folderPath={folderPath}
@@ -482,7 +470,7 @@ export default function Library() {
             artSrc={artSrc}
             searchQuery={folderSearch}
             onSearchQueryChange={setFolderSearch}
-            rootPath={activeMusicRoot}
+            rootPath=""
             filters={folderFilters}
           />
         </>

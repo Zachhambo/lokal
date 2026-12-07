@@ -9,6 +9,7 @@
 //   side_panel_visualizer   Settings > Visualizations > Side Panel > Visualization, before it
 //                           had a choice: '0' was Off
 //   taskbar_progress        ... > Taskbar > Song progress on the taskbar button
+//   library_folder_cover_flow  Library > folder browser: on = Cover Flow
 //   home_cover_flow        Settings > Appearance > Home Carousel: on = iTunes Cover Flow,
 //                          off = original cylindrical carousel (default: on).
 //   home_greeting          Settings > Appearance > Home: show the personalized
@@ -55,7 +56,7 @@ import { useEffect, useState } from 'react'
 import { api } from './api'
 import { PLAYER_BAR_SURFACES, resolvePlayerBarSurface } from './playerBarSurface.mjs'
 
-const KEYS = ['glass_player_bar', 'player_bar_floating', 'player_bar_gradient', 'player_waveform', 'side_panel_visualizer', 'taskbar_progress', 'home_cover_flow', 'home_greeting']
+const KEYS = ['glass_player_bar', 'player_bar_floating', 'player_bar_gradient', 'player_waveform', 'side_panel_visualizer', 'taskbar_progress', 'library_folder_cover_flow', 'home_cover_flow', 'home_greeting']
 const VALUE_KEYS = ['player_bar_surface', 'player_bar_gradient_strength', 'player_bar_gradient_speed', 'player_bar_glass_transparency', 'player_bar_shade_transparency', 'app_tabs', 'taskbar_title', 'volume_wheel_step', 'folder_transition', 'radio_buffer_sec', 'radio_config_page_url', 'folder_apps',
   'player_visualizer', 'player_spectrum_bars', 'player_spectrum_bar_width', 'player_spectrum_height', 'player_spectrum_strength', 'player_spectrum_opacity', 'player_spectrum_color', 'player_spectrum_radius',
   'player_center_spectrum_bars', 'player_center_spectrum_bar_width', 'player_center_spectrum_height', 'player_center_spectrum_strength', 'player_center_spectrum_opacity', 'player_center_spectrum_color', 'player_center_spectrum_radius',

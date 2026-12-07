@@ -6,9 +6,9 @@ const VERSION = 1
 const MAX_RECORD_SIZE = 8192
 
 const VIEW_KEYS = new Set([
-  'library:sort', 'library:source', 'library:genre',
+  'library:mode', 'library:sort', 'library:source', 'library:genre',
   'library:quality', 'library:format', 'library:view',
-  'library:mode', 'library:folderPath', 'library:activeMusicRoot',
+  'library:folderPath',
   'artists:sort', 'artists:followed', 'artists:mainOnly',
   'artists:density', 'albums:view', 'sidebar:collapsed', 'sidebar:leftWidth',
   'sidebar:rightWidth', 'navigation:scrollPath', 'navigation:scrollTop',
@@ -17,10 +17,10 @@ const VIEW_KEYS = new Set([
 // Reject corrupted/obsolete saved enum values, especially sort expressions
 // that eventually reach the track-query API.
 const ENUM_VALUES = {
+  'library:mode': ['simple', 'advanced'],
   'library:sort': ['added_at DESC', 'title ASC', 'artist ASC', 'play_count DESC', 'duration DESC'],
   'library:source': ['all', 'local', 'mobile', 'yt', 'sc', 'addon', 'soulseek', 'web', 'errors'],
   'library:view': ['list', 'grid'],
-  'library:mode': ['simple', 'advanced'],
   'library:quality': ['', 'hires', 'lossless', 'high', 'low', 'suspect'],
   'artists:sort': ['name', 'tracks'],
   'artists:followed': ['0', '1'],

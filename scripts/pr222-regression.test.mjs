@@ -40,10 +40,10 @@ test('RightSidebar resets track view and auto-selects available lyrics unless vi
   assert.match(source, /setInfoCardView\(view => sideCardViewAfterTrackChange\(view, has\)\)/)
 })
 
-test('Library uses the permanent folder browser without header sections or a mode toggle', () => {
+test('Library keeps Tracks/Folders mode and a separate folder Cover Flow toggle', () => {
   const source = readFileSync(new URL('../src/pages/Library.jsx', import.meta.url), 'utf8')
   const playbackRow = source.indexOf('className="flex w-full flex-wrap items-center gap-2"')
-  const search = source.indexOf('aria-label={t("Search folders and tracks")}', playbackRow)
+  const search = source.indexOf('t("Search folders and tracks")', playbackRow)
   const addFolder = source.indexOf("t('Add music folder')", playbackRow)
   const browser = source.indexOf('<LibraryFolderBrowser', playbackRow)
   assert.ok(playbackRow >= 0 && search > playbackRow && addFolder > search && browser > addFolder)
@@ -51,13 +51,21 @@ test('Library uses the permanent folder browser without header sections or a mod
   assert.match(source.slice(playbackRow, browser), /Play next[\s\S]*Shuffle[\s\S]*Search folders and tracks[\s\S]*Add music folder/)
   assert.doesNotMatch(source, /folderData\.(?:totalTracks|matchCount)[\s\S]{0,160}folderData\.(?:relativePath|rootName)/)
   assert.doesNotMatch(source, /<ScanBanner\s*\/>/)
-  assert.doesNotMatch(source, /id="library-root-select"/)
-  assert.doesNotMatch(source, /libraryMode|setLibraryMode|t\(['"]Advanced['"]\)|t\(['"]Simple['"]\)/)
+  assert.doesNotMatch(source, /activeMusicRoot|library-root-select/)
+  assert.match(source, /\{libraryMode === 'simple' \? t\('Folders'\) : t\('Tracks'\)\}/)
+  assert.match(source, /aria-label=\{t\('Cover Flow'\)\}[\s\S]*?aria-pressed=\{libraryCoverFlow\}/)
+  assert.match(source, /rootPath=""/)
+  assert.ok(source.includes("useAppearanceFlag('library_folder_cover_flow')"))
+  assert.ok(source.includes("library_folder_cover_flow: libraryCoverFlow ? '0' : '1'"))
+  assert.ok(!source.includes('home_cover_flow'), 'the Library toggle must not change Home Cover Flow')
   assert.match(source, /<LibraryFolderBrowser/)
   const folderBrowser = readFileSync(new URL('../src/components/LibraryFolderBrowser.jsx', import.meta.url), 'utf8')
+  const appearanceFlags = readFileSync(new URL('../src/appearanceFlags.js', import.meta.url), 'utf8')
+  assert.ok(folderBrowser.includes("useAppearanceFlag('library_folder_cover_flow')"))
+  assert.ok(appearanceFlags.includes("'library_folder_cover_flow'"))
   assert.match(folderBrowser, /justify-between gap-2">\s*<div[^>]*aria-label="Library folder path"[\s\S]*?<TrackColumnPickerControl showQuality playlist \/>/)
   assert.equal((folderBrowser.match(/hideColumnPicker/g) || []).length, 2)
-  assert.equal((source.match(/aria-label=\{t\("Search folders and tracks"\)\}/g) || []).length, 1)
+  assert.equal((source.match(/t\("Search folders and tracks"\)/g) || []).length, 1)
 })
 
 test('Errors lookup pages beyond the IPC 5,000-row maximum', async () => {
