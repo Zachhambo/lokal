@@ -184,6 +184,11 @@ function ThreeDotsMenu({ items = [], align = 'right' }) {
 // meant to prevent. A module-level binding persists across mounts, so the
 // chain and sequence counter stay continuous for the life of the app.
 let sidePanelsSaveChain = Promise.resolve()
+// Module scope for the same reason: a repair keeps running if Settings remounts.
+// `libraryClears` lets a running repair stop once the library is cleared, so it
+// can't redownload (and re-add) tracks that were just removed.
+let missingRepairInFlight = false
+let libraryClears = 0
 let sidePanelsSaveSeq = 0
 
 // Settings save as they change. Each change saves only its own keys (saving
@@ -545,26 +550,35 @@ export default function Settings() {
   useEffect(() => {
     loadMissingTracks().then(rows => setMissingRepairJob(current => ({ ...(current || {}), missing: rows.length })))
   }, [])
+  // The guard is set before the first await: the missing-files check can take a
+  // while on a network library, and the button stays enabled until `running` is set.
   const repairMissingLibraryFiles = async () => {
-    if (missingRepairJob?.running) return
-    const rows = await loadMissingTracks()
-    if (!rows.length) {
-      setMissingRepairJob({ missing: 0, message: t('No missing downloaded files found.') })
-      return
+    if (missingRepairInFlight || missingRepairJob?.running) return
+    missingRepairInFlight = true
+    const clearsAtStart = libraryClears
+    try {
+      const rows = await loadMissingTracks()
+      if (!rows.length) {
+        setMissingRepairJob({ missing: 0, message: t('No missing downloaded files found.') })
+        return
+      }
+      setMissingRepairJob({ missing: rows.length, running: true, done: 0, queued: 0, unsupported: 0, failed: 0 })
+      const result = await repairMissingTracks(rows, {
+        isCurrent: () => libraryClears === clearsAtStart,
+        onProgress: ({ done, total }) => setMissingRepairJob(current => ({ ...current, running: true, done, total })),
+      })
+      const remaining = await loadMissingTracks()
+      const summaryParts = []
+      if (result.queued) summaryParts.push(t(result.queued === 1 ? 'Queued {count} redownload' : 'Queued {count} redownloads', { count: result.queued }))
+      if (result.unsupported) summaryParts.push(t('{count} need manual matching', { count: result.unsupported }))
+      if (result.failed) summaryParts.push(t('{count} could not be queued', { count: result.failed }))
+      if (result.cancelled) summaryParts.push(t('Repair stopped'))
+      const message = summaryParts.join('; ') || (remaining.length ? t('{count} files still missing.', { count: remaining.length }) : t('All missing downloads were queued for repair.'))
+      setMissingRepairJob({ missing: remaining.length, done: result.total, total: result.total, queued: result.queued, unsupported: result.unsupported, failed: result.failed, cancelled: result.cancelled, message })
+      window.dispatchEvent(new Event('lokal:refresh'))
+    } finally {
+      missingRepairInFlight = false
     }
-    setMissingRepairJob({ missing: rows.length, running: true, done: 0, queued: 0, unsupported: 0, failed: 0 })
-    const result = await repairMissingTracks(rows, {
-      onProgress: ({ done, total }) => setMissingRepairJob(current => ({ ...current, running: true, done, total })),
-    })
-    const remaining = await loadMissingTracks()
-    const summaryParts = []
-    if (result.queued) summaryParts.push(t(result.queued === 1 ? 'Queued {count} redownload' : 'Queued {count} redownloads', { count: result.queued }))
-    if (result.unsupported) summaryParts.push(t('{count} need manual matching', { count: result.unsupported }))
-    if (result.failed) summaryParts.push(t('{count} could not be queued', { count: result.failed }))
-    if (result.cancelled) summaryParts.push(t('Repair stopped'))
-    const message = summaryParts.join('; ') || (remaining.length ? t('{count} files still missing.', { count: remaining.length }) : t('All missing downloads were queued for repair.'))
-    setMissingRepairJob({ missing: remaining.length, done: result.total, total: result.total, queued: result.queued, unsupported: result.unsupported, failed: result.failed, cancelled: result.cancelled, message })
-    window.dispatchEvent(new Event('lokal:refresh'))
   }
   const missingRepairText = missingRepairJob?.running
     ? t('Queuing {done} of {total} missing downloads…', { done: missingRepairJob.done || 0, total: missingRepairJob.total || missingRepairJob.missing || 0 })
@@ -2118,14 +2132,7 @@ activeCategory === 'data' ? usersTried
 
       {inCategory('integrations') && (
       <Section title={t("Scrobbling")}>
-        <Row label={t('Last.fm')} desc={lastfmConnected ? '' : t('Sign in to Last.fm in Account Connections first.')}>
-          <button disabled={!lastfmConnected} aria-pressed={lastfmConnected && settings.lastfm_scrobbling === '1'}
-            onClick={() => set('lastfm_scrobbling', settings.lastfm_scrobbling === '1' ? '0' : '1')}
-            className={`px-4 py-1.5 rounded-lg text-xs font-display uppercase tracking-wider border transition-colors disabled:opacity-40 ${lastfmConnected && settings.lastfm_scrobbling === '1' ? 'bg-accent/20 border-accent/50 text-accent' : 'border-border text-muted hover:text-white'}`}>
-            {lastfmConnected && settings.lastfm_scrobbling === '1' ? t('On') : t('Off')}
-          </button>
-        </Row>
-        <Row label={t('ListenBrainz')} desc={lbStatus?.connected ? (lbStatus.queued ? `${lbStatus.queued} ${t(lbStatus.queued === 1 ? 'listen' : 'listens')} ${t('waiting to be sent')}` : '') : t('Sign in to ListenBrainz in Account Connections first.')}>
+        <Row label={t('ListenBrainz')} desc={lbStatus?.connected ? (lbStatus.queued ? `${lbStatus.queued} ${t(lbStatus.queued === 1 ? 'listen' : 'listens')} ${t('waiting to be sent')}` : t('Free & open — scrobbling, Discovery, and Daily/Weekly playlists (no API key needed).')) : t('Sign in to ListenBrainz in Account Connections first — free, open, no API key needed.')}>
           <button disabled={!lbStatus?.connected} aria-pressed={!!(lbStatus?.connected && lbStatus.enabled)}
             onClick={async () => {
               // Keep the current state if the change didn't go through.
@@ -2134,6 +2141,13 @@ activeCategory === 'data' ? usersTried
             }}
             className={`px-4 py-1.5 rounded-lg text-xs font-display uppercase tracking-wider border transition-colors disabled:opacity-40 ${!!(lbStatus?.connected && lbStatus.enabled) ? 'bg-accent/20 border-accent/50 text-accent' : 'border-border text-muted hover:text-white'}`}>
             {!!(lbStatus?.connected && lbStatus.enabled) ? t('On') : t('Off')}
+          </button>
+        </Row>
+        <Row label={t('Last.fm')} desc={lastfmConnected ? t('Existing keys scrobble free; new API keys, Discovery & Loved Tracks require Last.fm Pro.') : t('Sign in to Last.fm in Account Connections first. Existing keys scrobble free; new keys & Discovery require Last.fm Pro.')}>
+          <button disabled={!lastfmConnected} aria-pressed={lastfmConnected && settings.lastfm_scrobbling === '1'}
+            onClick={() => set('lastfm_scrobbling', settings.lastfm_scrobbling === '1' ? '0' : '1')}
+            className={`px-4 py-1.5 rounded-lg text-xs font-display uppercase tracking-wider border transition-colors disabled:opacity-40 ${lastfmConnected && settings.lastfm_scrobbling === '1' ? 'bg-accent/20 border-accent/50 text-accent' : 'border-border text-muted hover:text-white'}`}>
+            {lastfmConnected && settings.lastfm_scrobbling === '1' ? t('On') : t('Off')}
           </button>
         </Row>
       </Section>
@@ -3116,7 +3130,7 @@ activeCategory === 'data' ? usersTried
           </div>
           <div className="flex gap-2">
             <button onClick={() => setShowClearModal(false)} className="flex-1 py-2.5 bg-card border border-border rounded-xl text-sm text-muted hover:text-white transition-colors">{t("Cancel")}</button>
-            <button onClick={async () => { await api.clearTracks(); setShowClearModal(false) }}
+            <button onClick={async () => { libraryClears++; await api.clearTracks(); setShowClearModal(false) }}
               className="flex-1 py-2.5 bg-red-500/20 border border-red-500/30 text-red-400 rounded-xl text-sm font-medium hover:bg-red-500/30 transition-colors">
               {t('Clear Everything')}
             </button>

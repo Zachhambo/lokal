@@ -7,10 +7,39 @@ import { fetchAllErrorTrackIds, getFolderPlaybackTracks } from '../libraryHelper
 import TrackList, { TrackColumnPickerControl } from './TrackList'
 import FadeImg from './FadeImg'
 import CoverFlow from './CoverFlow'
-import FolderArtwork from './FolderArtwork'
+import LibraryCoverArt from './LibraryCoverArt'
+import { libraryTrackArtworkSources } from '../libraryArtwork.mjs'
 import { useAppearanceFlag } from '../appearanceFlags'
 import { useTranslation } from '../i18n'
 import ContextMenu, { useContextMenu } from './ContextMenu'
+
+function FolderArtwork({ folder, highQuality = false }) {
+  const explicit = folder?.artwork_path
+    ? (api.isElectron ? api.fileURL(folder.artwork_path) : api.folderArtworkURL(folder.artwork_path))
+    : null
+  const coverTracks = explicit ? [] : (Array.isArray(folder?.artwork_tracks) ? folder.artwork_tracks : [])
+    .filter(track => {
+      const { thumbnail, full } = libraryTrackArtworkSources(track, api)
+      return Boolean(thumbnail || full)
+    })
+    .slice(0, 4)
+
+  if (explicit) return <FadeImg src={explicit} alt="" className="h-full w-full object-cover" />
+  if (!coverTracks.length) return null
+  if (coverTracks.length === 1) {
+    return <LibraryCoverArt track={coverTracks[0]} alt="" highQuality={highQuality} className="h-full w-full object-cover" />
+  }
+
+  return (
+    <div className={`grid h-full w-full overflow-hidden ${coverTracks.length === 2 ? 'grid-cols-2 grid-rows-1' : 'grid-cols-2 grid-rows-2'}`}>
+      {coverTracks.map((track, index) => (
+        <div key={(track.id || track.artwork_path || track.artwork_url || index) + ':' + index} className="relative h-full w-full min-h-0 min-w-0 overflow-hidden">
+          <LibraryCoverArt track={track} alt="" highQuality={highQuality} className="h-full w-full object-cover" />
+        </div>
+      ))}
+    </div>
+  )
+}
 
 export default function LibraryFolderBrowser({
   folderPath,
@@ -526,7 +555,7 @@ export default function LibraryFolderBrowser({
                     className={`group flex min-w-0 flex-col gap-2 rounded-xl p-1.5 text-left transition-colors ${selected ? 'bg-accent/10 ring-1 ring-accent/60' : 'hover:bg-elevated/40'}`}
                   >
                     <div className={`relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-xl border bg-elevated transition-colors ${selected ? 'border-accent' : 'border-border group-hover:border-accent/40 group-hover:bg-accent/5'}`}>
-                      <FolderArtwork folder={folder} />
+                      <FolderArtwork folder={folder} highQuality />
                       {!folder.artwork_path && !(folder.artwork_tracks || []).length && (
                         <Folder size={42} strokeWidth={1.5} className={`transition-colors ${selected ? 'text-accent' : 'text-muted group-hover:text-accent'}`} />
                       )}
@@ -590,9 +619,9 @@ export default function LibraryFolderBrowser({
                     onDoubleClick={() => playQueue(visibleTracks, index, { type: 'library-folder' })}
                     className="group flex min-w-0 flex-col gap-2 text-left"
                   >
-                    <div className="flex aspect-square w-full items-center justify-center overflow-hidden rounded-xl border border-border bg-elevated">
+                    <div className="relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-xl border border-border bg-elevated">
                       {src
-                        ? <FadeImg src={src} alt={track.title} className="h-full w-full object-cover" />
+                        ? <LibraryCoverArt track={track} alt={track.title} className="h-full w-full object-cover" />
                         : <Music size={28} className="text-muted" />}
                     </div>
                     <div className="w-full min-w-0">
@@ -640,9 +669,9 @@ export default function LibraryFolderBrowser({
                       onDoubleClick={() => playQueue(matchingDeepTracks, index, { type: 'library-folder' })}
                       className="group flex min-w-0 flex-col gap-2 text-left"
                     >
-                      <div className="flex aspect-square w-full items-center justify-center overflow-hidden rounded-xl border border-border bg-elevated">
+                      <div className="relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-xl border border-border bg-elevated">
                         {src
-                          ? <FadeImg src={src} alt={track.title} className="h-full w-full object-cover" />
+                          ? <LibraryCoverArt track={track} alt={track.title} className="h-full w-full object-cover" />
                           : <Music size={28} className="text-muted" />}
                       </div>
                       <div className="w-full min-w-0">

@@ -2046,14 +2046,20 @@ export default function App() {
     const nextPageKey = `lokal-lastfm-like-sync-page:${user?.id || 'guest'}`
     const lastSync = Number(localStorage.getItem(syncKey) || 0)
     const pendingPage = Number(localStorage.getItem(nextPageKey) || 0)
+    let lastfmLikesProBlocked = false
     const scheduleSync = (page, delay = syncCooldownMs) => {
-      if (cancelled) return
+      if (cancelled || lastfmLikesProBlocked) return
       clearTimeout(syncTimer)
       syncTimer = setTimeout(() => {
         syncTimer = null
-        if (cancelled) return
+        if (cancelled || lastfmLikesProBlocked) return
         api.lastfmSyncLikes(user?.id, page).then(result => {
           if (cancelled) return
+          if (result?.proRequired) {
+            lastfmLikesProBlocked = true
+            try { localStorage.removeItem(nextPageKey) } catch {}
+            return
+          }
           if (result?.partial && result.nextPage) {
             try { localStorage.setItem(nextPageKey, String(result.nextPage)) } catch {}
             scheduleSync(Number(result.nextPage) || page)
@@ -2064,7 +2070,7 @@ export default function App() {
             try { localStorage.removeItem(nextPageKey) } catch {}
           }
         }).catch(() => {
-          if (cancelled) return
+          if (cancelled || lastfmLikesProBlocked) return
           try { localStorage.setItem(nextPageKey, String(page)) } catch {}
           scheduleSync(page)
         }).finally(() => {

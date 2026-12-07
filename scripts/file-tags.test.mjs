@@ -39,12 +39,12 @@ async function scan(file) {
     title: c.title ?? null,
     artist: c.artist ?? null,
     album: c.album ?? null,
-    album_artist: c.albumartist ?? null,
-    track_num: c.track?.no ?? null,
+    album_artist: c.albumArtist ?? null,
+    track_num: c.trackNumber ?? null,
     year: c.year ?? null,
-    genres: c.genre ?? [],
-    comment: (c.comment || []).map(entry => (typeof entry === 'string' ? entry : entry?.text)).filter(Boolean),
-    label: c.label ?? [],
+    genres: c.genres ?? [],
+    comment: (c.comments || []).map(entry => (typeof entry === 'string' ? entry : entry?.text)).filter(Boolean),
+    label: c.labels ?? [],
     tagTypes: meta.format.tagTypes,
     duration: meta.format.duration,
   }
@@ -78,7 +78,7 @@ test('Edit Track saves the title, artist and other tags into the file', async (t
   }
   const edits = fileTagEdits(saved)
   assert.deepEqual(Object.keys(edits).sort(), ['album', 'album_artist', 'artist', 'comment', 'genre', 'genres', 'record_label', 'title', 'track_num', 'year'])
-  writeFileTags(file, edits)
+  await writeFileTags(file, edits)
 
   const tags = await scan(file)
   assert.equal(tags.title, 'Новое название')
@@ -98,8 +98,8 @@ test('Edit Track saves the title, artist and other tags into the file', async (t
 
 test('a second edit changes only what it sends, and an emptied field is removed', async (t) => {
   const file = tempMp3(t)
-  writeFileTags(file, fileTagEdits({ title: 'Old title', artist: 'Old artist', album: 'Album', year: 1999, track_num: 3, comment: 'note' }))
-  writeFileTags(file, fileTagEdits({ title: 'New title', album: null, year: null }))
+  await writeFileTags(file, fileTagEdits({ title: 'Old title', artist: 'Old artist', album: 'Album', year: 1999, track_num: 3, comment: 'note' }))
+  await writeFileTags(file, fileTagEdits({ title: 'New title', album: null, year: null }))
 
   const tags = await scan(file)
   assert.equal(tags.title, 'New title')
@@ -110,13 +110,97 @@ test('a second edit changes only what it sends, and an emptied field is removed'
   assert.equal(tags.year, null, 'an emptied year is removed')
 })
 
-test('nothing to write leaves the file untouched', (t) => {
+test('nothing to write leaves the file untouched', async (t) => {
   const file = tempMp3(t)
   const before = fs.readFileSync(file)
-  writeFileTags(file, fileTagEdits({ energy: 0.5, clip_url: 'x' }))
+  await writeFileTags(file, fileTagEdits({ energy: 0.5, clip_url: 'x' }))
   assert.ok(before.equals(fs.readFileSync(file)))
 })
 
-test('a missing file is an error, not a silent no-op', () => {
-  assert.throws(() => writeFileTags(path.join(os.tmpdir(), 'lokal-no-such-file.mp3'), { title: 'x' }), /File not found/)
+test('a missing file is an error, not a silent no-op', async () => {
+  await assert.rejects(writeFileTags(path.join(os.tmpdir(), 'lokal-no-such-file.mp3'), { title: 'x' }), /File not found/)
+})
+
+// ---------------------------------------------------------------- ID3v2.3
+//
+// An older tag is rewritten whole (as ID3v2.4), from the fields read out of it.
+
+function id3v23(frames) {
+  const body = Buffer.concat(frames.map(([id, text]) => {
+    const data = Buffer.concat([Buffer.from([0]), Buffer.from(text, 'latin1')])
+    const header = Buffer.alloc(10)
+    header.write(id, 0, 'latin1')
+    header.writeUInt32BE(data.length, 4)
+    return Buffer.concat([header, data])
+  }))
+  const size = body.length
+  const header = Buffer.from([0x49, 0x44, 0x33, 3, 0, 0, (size >> 21) & 0x7f, (size >> 14) & 0x7f, (size >> 7) & 0x7f, size & 0x7f])
+  return Buffer.concat([header, body])
+}
+
+function tempId3v23Mp3(t, frames) {
+  const file = tempMp3(t)
+  fs.writeFileSync(file, Buffer.concat([id3v23(frames), silentMp3()]))
+  return file
+}
+
+test('a cleared artist does not come back from the artist list of an ID3v2.3 file', async (t) => {
+  const file = tempId3v23Mp3(t, [['TIT2', 'Song'], ['TPE1', 'Old artist'], ['TXXX', 'ARTISTS\0Old artist']])
+  const before = await mm.parseFile(file)
+  assert.deepEqual(before.format.tagTypes, ['ID3v2.3'])
+  assert.deepEqual(before.common.artists, ['Old artist'])
+
+  await writeFileTags(file, fileTagEdits({ artist: '' }))
+
+  const after = await mm.parseFile(file)
+  assert.equal(after.common.title, 'Song')
+  assert.equal(after.common.artist, undefined)
+  assert.equal(after.common.artists, undefined)
+})
+
+test('a download\'s artist override replaces a stored artist list', async (t) => {
+  const { applyTags, readInfo } = require('../electron/download/tagger.js')
+  const file = tempId3v23Mp3(t, [['TIT2', 'Song'], ['TPE1', 'Old artist'], ['TXXX', 'ARTISTS\0Old artist']])
+
+  const done = await applyTags(file, { artist: 'New artist' })
+
+  assert.equal(done.artist, 'New artist')
+  assert.equal((await readInfo(file)).artist, 'New artist')
+})
+
+test('overlapping edits of one file all land, also through an ID3v2.3 upgrade', async (t) => {
+  const { writeFileGenres, writeFileComment } = require('../electron/fileComment.js')
+  const { writeFileLyrics } = require('../electron/lyrics/fileLyrics.js')
+  const file = tempId3v23Mp3(t, [['TIT2', 'Old title'], ['TPE1', 'Artist']])
+
+  await Promise.all([
+    writeFileTags(file, fileTagEdits({ title: 'New title' })),
+    writeFileGenres(file, ['Synthwave']),
+    writeFileComment(file, 'note'),
+    writeFileLyrics(file, 'plain words'),
+  ])
+
+  const tags = await scan(file)
+  assert.equal(tags.title, 'New title')
+  assert.equal(tags.artist, 'Artist')
+  assert.deepEqual(tags.genres, ['Synthwave'])
+  assert.deepEqual(tags.comment, ['note'])
+  const { common } = await mm.parseFile(file)
+  assert.equal(common.lyrics?.[0]?.text, 'plain words')
+})
+
+test('a failed edit does not block the next edit of the same file', async (t) => {
+  const tagWriter = require('../electron/tagWriter.js')
+  const file = tempMp3(t)
+  await assert.rejects(tagWriter.update(file, () => { throw new Error('no patch') }), /no patch/)
+  await writeFileTags(file, fileTagEdits({ title: 'Still writable' }))
+  assert.equal((await scan(file)).title, 'Still writable')
+})
+
+test('a locked or read-only file is recognised behind the writer\'s own error', () => {
+  const tagWriter = require('../electron/tagWriter.js')
+  const native = Object.assign(new Error("EPERM: operation not permitted, rename 'a' -> 'b'"), { code: 'EPERM' })
+  const wrapped = new Error("Failed to write 'song.mp3'", { cause: native })
+  assert.equal(tagWriter.writeError(wrapped).message, 'The file is in use or read-only')
+  assert.equal(tagWriter.writeError(new Error('Unsupported format')).message, 'Unsupported format')
 })
