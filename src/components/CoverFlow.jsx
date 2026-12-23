@@ -59,6 +59,12 @@ function FlowArtwork({ track }) {
   const sources = coverFlowArtworkSources(track)
   const sourceKey = sources.join('\n')
   const [decoded, setDecoded] = useState(null)
+  const [, setArtworkRevision] = useState(0)
+  useEffect(() => {
+    const refresh = () => setArtworkRevision(revision => revision + 1)
+    window.addEventListener('lokal:refresh', refresh)
+    return () => window.removeEventListener('lokal:refresh', refresh)
+  }, [])
   useEffect(() => {
     let active = true
     setDecoded(null)

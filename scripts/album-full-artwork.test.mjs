@@ -12,6 +12,7 @@ const recapText = readFileSync(new URL('../src/recapText.js', import.meta.url), 
 const recapStories = readFileSync(new URL('../src/components/RecapStories.jsx', import.meta.url), 'utf8')
 const recap = readFileSync(new URL('../src/pages/Recap.jsx', import.meta.url), 'utf8')
 const recapStory = readFileSync(new URL('../src/components/RecapStory.jsx', import.meta.url), 'utf8')
+const coverFlow = readFileSync(new URL('../src/components/CoverFlow.jsx', import.meta.url), 'utf8')
 const home = readFileSync(new URL('../src/pages/Home.jsx', import.meta.url), 'utf8')
 const library = readFileSync(new URL('../src/pages/Library.jsx', import.meta.url), 'utf8')
 const libraryFolderBrowser = readFileSync(new URL('../src/components/LibraryFolderBrowser.jsx', import.meta.url), 'utf8')
@@ -37,6 +38,14 @@ test('recent search upgrades local and remote track and album artwork', () => {
   assert.ok(search.includes('api.albumFullArtURL(item)'))
   assert.ok(search.includes('<QualityImage src={item.artwork_url}'))
   assert.match(search, /loading="lazy"/)
+})
+
+test('full artwork URLs and Cover Flow decoding refresh after artwork changes', () => {
+  assert.match(api, /fullArtworkRevision = Date\.now\(\)/)
+  assert.match(api, /addEventListener\('lokal:refresh', \(\) => \{ fullArtworkRevision\+\+ \}\)/)
+  assert.match(api, /full=1&v=\$\{fullArtworkRevision\}/)
+  assert.match(coverFlow, /addEventListener\('lokal:refresh', refresh\)/)
+  assert.match(coverFlow, /setArtworkRevision\(revision => revision \+ 1\)/)
 })
 
 test('recap surfaces use full-size local art and provider-aware remote images', () => {

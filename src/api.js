@@ -14,6 +14,10 @@ const isE = () => {
 const el = () => window.electron
 const BASE = '/api'
 const YOUTUBE_LOCAL_UNLIKES_KEY = 'lokal-youtube-local-unlikes'
+let fullArtworkRevision = Date.now()
+if (typeof window !== 'undefined') {
+  window.addEventListener('lokal:refresh', () => { fullArtworkRevision++ })
+}
 
 function youtubeLocalUnlikes(userId = 'guest') {
   try {
@@ -173,7 +177,9 @@ export const api = {
   fileURL: (path) => electronFileURL(path),
   artworkURL: (id, full = false) => BASE + '/artwork/' + encodeURIComponent(id) + (full ? '?full=1' : ''),
   // Full art is loaded only for large surfaces; Electron uses the local cover protocol.
-  fullArtworkURL: (id) => isE() ? 'lokal-stream://cover/' + encodeURIComponent(id) : BASE + '/artwork/' + encodeURIComponent(id) + '?full=1',
+  fullArtworkURL: (id) => isE()
+    ? `lokal-stream://cover/${encodeURIComponent(id)}?v=${fullArtworkRevision}`
+    : `${BASE}/artwork/${encodeURIComponent(id)}?full=1&v=${fullArtworkRevision}`,
   folderArtworkURL: (filePath) => `${BASE}/tracks/folder-artwork?path=${encodeURIComponent(filePath || '')}`,
   // An album's cover (from getAllAlbums: the path, and the track it's from).
   // Artwork is served by track id, not by path (or album title).
