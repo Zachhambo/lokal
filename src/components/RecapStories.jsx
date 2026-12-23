@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { CalendarRange, Clock3, Disc3, Music4, Play, Plus, Sparkles, Users, X, ChevronLeft, ChevronRight } from 'lucide-react'
 import { api } from '../api'
+import { trackFullArtURL } from '../onlineTracks'
 import { useAppStore, usePlayerStore } from '../store/player'
 import { useShallow } from 'zustand/react/shallow'
 import QualityImage from './QualityImage'
@@ -22,8 +23,8 @@ function fmtHour(hour) {
 }
 
 function trackArt(track) {
-  if (track?.artwork_path) return api.fullArtworkURL(track.id)
-  return /^https:\/\//.test(String(track?.artwork_url || '')) ? track.artwork_url : ''
+  if (track?.artwork_path) return trackFullArtURL(track)
+  return /^https:\/\//.test(String(track?.artwork_url || '')) ? trackFullArtURL(track) : ''
 }
 
 export default function RecapStories({ open, onClose }) {

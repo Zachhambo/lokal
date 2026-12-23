@@ -26,6 +26,7 @@ import { selectedGlobalArtist } from '../globalArtistNavigation.mjs'
 import { discoveryArtistKey, useDiscoveryArtists } from '../discoveryArtists'
 import { useArtistVisuals } from '../artistVisuals'
 import { ArtistTitle, ArtistMotionPortrait } from '../components/ArtistEditorialMedia'
+import { trackArtURL } from '../onlineTracks'
 
 const RELEASE_LAYOUTS_KEY = 'lokal-artist-release-layouts'
 const releaseIdentityPart = value => String(value || '').normalize('NFKC').replace(/\s+/g, ' ').trim().toLocaleLowerCase()
@@ -243,7 +244,7 @@ export default function Artist() {
   const imgSrc = artist.image_path
     ? (api.isElectron ? `file://${artist.image_path}` : `/api/artist-image/${encodeURIComponent(artist.id)}`)
     : (connected ? (onlineData.songs.image || followedIdentity?.imageUrl || null) : null)
-  const artSrc = (track) => track.artwork_path ? (api.isElectron ? `file://${track.artwork_path}` : api.artworkURL(track.id)) : null
+  const artSrc = track => track?.artwork_path ? trackArtURL(track) : null
   const releaseLayouts = releaseLayoutState.artistId === id ? releaseLayoutState.layouts : readReleaseLayouts(id)
   const releaseLayout = section => releaseLayouts[section] === 'list' ? 'list' : 'grid'
   const toggleReleaseLayout = section => {

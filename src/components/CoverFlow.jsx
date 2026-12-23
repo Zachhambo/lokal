@@ -2,7 +2,7 @@
 // Inner-edge hinges, outer-edge-forward panels, tight stacking and smooth dragging.
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { animate, motion, useMotionValue, useMotionValueEvent, useTransform } from 'framer-motion'
-import { trackArtURL, trackFullArtURL } from '../onlineTracks'
+import { trackArtworkSources } from '../onlineTracks'
 import { artworkCandidates } from '../artworkQuality.mjs'
 import { usePerformanceMode } from '../performanceMode'
 import { clampIndex, flowCoverGeometry, flowIndexAt, flowDrag, flowCoastPlan, flowEaseOut, flowPixelsPerCover, flowReleaseVelocity, flowVisibleRange, flowResponsiveSpread, flowWheelPixels, flowWheelTarget, flowWheelEase, FLOW_PERSPECTIVE, FLOW_VANISH_Y } from '../coverFlowGeometry.mjs'
@@ -44,18 +44,18 @@ function loadCoverSources(sources) {
 }
 
 export function coverFlowArtworkSources(track) {
-  const thumbnail = trackArtURL(track)
-  const full = trackFullArtURL(track) || thumbnail
-  if (!full) return []
+  const { thumbnail, full } = trackArtworkSources(track)
+  const source = full || thumbnail
+  if (!source) return []
   // Locally generated .webp thumbnails need the full artwork extraction.
   // Online Amazon, Google and YouTube variants have their own fallbacks.
-  return artworkCandidates(full).concat(
-    thumbnail && thumbnail !== full ? [thumbnail] : [],
+  return artworkCandidates(source).concat(
+    thumbnail && thumbnail !== source ? [thumbnail] : [],
   ).filter((url, index, all) => all.indexOf(url) === index)
 }
 
 function FlowArtwork({ track }) {
-  const thumbnail = trackArtURL(track)
+  const { thumbnail } = trackArtworkSources(track)
   const sources = coverFlowArtworkSources(track)
   const sourceKey = sources.join('\n')
   const [decoded, setDecoded] = useState(null)
@@ -105,7 +105,7 @@ const FlowCover = React.memo(function FlowCover({
   const origin = useTransform(geometry, g => g.pivot + '% 50%')
   const opacity = useTransform(geometry, g => g.opacity)
   const zIndex = useTransform(position, p => 100 - Math.round(Math.abs(index - p) * 10))
-  const artwork = trackArtURL(pick.track)
+  const artwork = trackArtworkSources(pick.track).thumbnail
 
   return <motion.div data-cover-flow-item={index} style={{
     position: 'absolute', left: '50%',

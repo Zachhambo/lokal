@@ -1,5 +1,5 @@
 // Wording and formatting shared by the Recap page and its story.
-import { api } from './api'
+import { trackFullArtURL } from './onlineTracks'
 
 const GENRE_COMMENTS = {
   'slowcore': "staring at the ceiling again, i see.",
@@ -53,8 +53,8 @@ export function sessionComment(session) {
 
 /** A track's cover: its artwork file, else a streamed song's own (https) cover. */
 export function trackArt(track) {
-  if (track?.artwork_path) return api.fullArtworkURL(track.id)
-  return /^https:\/\//.test(String(track?.artwork_url || '')) ? track.artwork_url : ''
+  if (track?.artwork_path) return trackFullArtURL(track)
+  return /^https:\/\//.test(String(track?.artwork_url || '')) ? trackFullArtURL(track) : ''
 }
 
 export function isFallbackGenre(genre) {

@@ -12,6 +12,7 @@ import OnlineResults from '../components/OnlineResults'
 import GlobalCatalogueResults from '../components/GlobalCatalogueResults'
 import OnlineLyricsSearch from '../components/OnlineLyricsSearch'
 import QualityImage from '../components/QualityImage'
+import LibraryCoverArt from '../components/LibraryCoverArt'
 import LyricsSearchResult from '../components/LyricsSearchResult'
 import LinkDownload from '../components/LinkDownload'
 import { api } from '../api'
@@ -315,10 +316,7 @@ export default function Search() {
                         )
                       ) : (
                         item.artwork_path ? (
-                          <div className="relative h-full w-full">
-                            <img src={api.isElectron ? `file://${item.artwork_path}` : api.artworkURL(item.id)} className="w-full h-full object-cover" loading="lazy" decoding="async" />
-                            <img src={api.fullArtworkURL(item.id)} alt="" className="absolute inset-0 h-full w-full object-cover" loading="lazy" decoding="async" onError={event => { event.currentTarget.style.display = 'none' }} />
-                          </div>
+                          <LibraryCoverArt track={item} quality="full" className="w-full h-full object-cover" />
                         ) : item.artwork_url ? (
                           <QualityImage src={item.artwork_url} className="w-full h-full object-cover" referrerPolicy="no-referrer" loading="lazy" decoding="async" />
                         ) : (

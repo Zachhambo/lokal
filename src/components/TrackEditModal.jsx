@@ -7,6 +7,7 @@ import Modal from './Modal'
 import GenreValueInput from './GenreValueInput'
 import { usePlayerStore } from '../store/player'
 import { clipOpenUrl, clipVideoLink, parseClipTime } from '../clipVideo'
+import { trackArtURL } from '../onlineTracks'
 
 function asInput(value) {
   return value === null || value === undefined ? '' : String(value)
@@ -35,8 +36,7 @@ function parseNumberField(value) {
 }
 
 function trackArtworkPreview(track) {
-  if (!track?.artwork_path) return null
-  return api.isElectron ? api.fileURL(track.artwork_path) : api.artworkURL(track.id)
+  return track?.artwork_path ? trackArtURL(track) : null
 }
 
 export default function TrackEditModal({ track, open, onClose, onSave }) {

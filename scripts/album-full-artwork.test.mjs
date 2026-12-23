@@ -34,7 +34,7 @@ test('album cards and hero load originals over existing thumbnails with fallback
 })
 
 test('recent search upgrades local and remote track and album artwork', () => {
-  assert.ok(search.includes('api.fullArtworkURL(item.id)'))
+  assert.ok(search.includes('<LibraryCoverArt track={item} quality="full"'))
   assert.ok(search.includes('api.albumFullArtURL(item)'))
   assert.ok(search.includes('<QualityImage src={item.artwork_url}'))
   assert.match(search, /loading="lazy"/)
@@ -49,8 +49,8 @@ test('full artwork URLs and Cover Flow decoding refresh after artwork changes', 
 })
 
 test('recap surfaces use full-size local art and provider-aware remote images', () => {
-  assert.ok(recapText.includes('api.fullArtworkURL(track.id)'))
-  assert.ok(recapStories.includes('api.fullArtworkURL(track.id)'))
+  assert.ok(recapText.includes('trackFullArtURL(track)'))
+  assert.ok(recapStories.includes('trackFullArtURL(track)'))
   assert.ok(recapStories.includes("track?.artwork_url || ''"))
   assert.ok(recap.includes('<QualityImage'))
   assert.ok(recapStory.includes('<QualityImage'))
@@ -58,11 +58,8 @@ test('recap surfaces use full-size local art and provider-aware remote images', 
 })
 
 test('Your Mixes cards prefer full-size local artwork and keep the thumbnail as fallback', () => {
-  assert.match(home, /trackFullArtURL/)
   assert.ok(home.includes('function MixArtwork({ track })'))
-  assert.ok(home.includes('QualityImage src={thumbnail}'))
-  assert.ok(home.includes('QualityImage src={full}'))
-  assert.ok(home.includes('onError={() => setFailed(true)}'))
+  assert.ok(home.includes('<LibraryCoverArt track={track} quality="full"'))
   assert.ok(home.includes('MixArtwork track={arts[0]}'))
   assert.ok(home.includes('MixArtwork track={track}'))
 })
@@ -108,9 +105,12 @@ test('Library cover view resolves full-resolution artwork for local thumbnails, 
 })
 
 test('Library simple and folder cover views render LibraryCoverArt with thumbnail fallback', () => {
-  assert.ok(library.includes('<LibraryCoverArt track={t}'))
-  assert.ok(libraryFolderBrowser.includes('<FolderArtwork folder={folder} highQuality />'))
-  assert.ok(libraryFolderBrowser.includes('<LibraryCoverArt track={track}'))
+  assert.ok(library.includes('<LibraryCoverArt track={t} alt={t.title} quality="full"'))
+  assert.ok(libraryFolderBrowser.includes('<FolderArtwork folder={folder} quality="full" />'))
+  assert.ok(libraryFolderBrowser.includes('<FolderArtwork folder={pick.item} quality="full" />'),
+    'folder Cover Flow loads original artwork instead of only 150px thumbnails')
+  assert.ok(libraryFolderBrowser.includes('<LibraryCoverArt track={track} alt={track.title} quality="full"'))
   assert.ok(libraryCoverArt.includes('QualityImage'))
   assert.ok(libraryCoverArt.includes('onError={() => setFullFailed(true)}'))
+  assert.match(libraryCoverArt, /requires quality="thumbnail" or quality="full"/)
 })

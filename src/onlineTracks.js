@@ -4,6 +4,7 @@
 // a YouTube video or a SoundCloud track (e.g. an imported playlist entry).
 
 import { api } from './api.js'
+import { libraryTrackArtworkSources } from './libraryArtwork.mjs'
 import { downloadBatchCurrent } from './downloadCancellation.js'
 
 export const PROVIDER_LABELS = { yt: 'YouTube', sc: 'SoundCloud', mono: 'Monochrome', mobile: 'Mobile' }
@@ -94,19 +95,19 @@ export function isPlayable(track) {
   return !!track && (!isGhostTrack(track) || isStreamed(track))
 }
 
+/** Resolve the thumbnail and full-size cover for every local or online track. */
+export function trackArtworkSources(track) {
+  return libraryTrackArtworkSources(track, api)
+}
+
 /** Cover to show for a track: its artwork file, or an online song's remote cover. */
 export function trackArtURL(track) {
-  if (!track) return null
-  if (track.artwork_path) return api.isElectron ? 'file://' + track.artwork_path : api.artworkURL(track.id)
-  return track.artwork_url || null
+  return trackArtworkSources(track).thumbnail
 }
 
 /** The cover for a large surface; generated thumbnails resolve to the original when possible. */
 export function trackFullArtURL(track) {
-  if (!track) return null
-  if (!track.artwork_path) return track.artwork_url || null
-  if (/\.webp$/i.test(String(track.artwork_path))) return api.fullArtworkURL(track.id)
-  return api.isElectron ? 'file://' + track.artwork_path : api.artworkURL(track.id, true)
+  return trackArtworkSources(track).full
 }
 
 /** Where the player gets the audio: the file, or the stream of an online song; null if neither. */

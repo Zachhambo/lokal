@@ -18,7 +18,8 @@ import { showToast, showLoadingToast } from '../components/Toaster'
 import { addToPlaylistMany, addToQueueMany, playNextMany, saveAsPlaylist } from '../trackActions'
 import { artistPath } from '../releaseActions'
 import ProviderConnections from '../components/ProviderConnections'
-import { libraryDownloadMessage, saveTracksToLibrary, trackArtURL, trackFullArtURL } from '../onlineTracks'
+import { libraryDownloadMessage, saveTracksToLibrary, trackArtURL } from '../onlineTracks'
+import LibraryCoverArt from '../components/LibraryCoverArt'
 import { openRadio } from '../radioActions'
 import { songKey, sourceName, resolveRecommendationTracks, playbackFallbackMessage, dispatchAddonVerificationRequired, isAddonVerificationRequiredError } from '../recommendations'
 import { recommendationSession, rememberHomePath } from '../recommendationSession'
@@ -88,20 +89,7 @@ function dateLabel(timestamp, t) {
 }
 
 function MixArtwork({ track }) {
-  const thumbnail = trackArtURL(track)
-  const full = trackFullArtURL(track) || thumbnail
-  const [failed, setFailed] = useState(false)
-  useEffect(() => setFailed(false), [full, thumbnail])
-
-  return (
-    <>
-      {thumbnail && <QualityImage src={thumbnail} className="absolute inset-0 w-full h-full object-cover" />}
-      {full && full !== thumbnail && !failed && (
-        <QualityImage src={full} className="absolute inset-0 w-full h-full object-cover"
-          onError={() => setFailed(true)} />
-      )}
-    </>
-  )
+  return <LibraryCoverArt track={track} quality="full" className="w-full h-full object-cover" />
 }
 
 function MixCard({ mix, onClick, onOpen, onSave, saving, onContextMenu }) {
@@ -953,7 +941,7 @@ function HomeContent({ user }) {
                 aria-label={`${t('Open folder')}: ${folder.name}`}
                 className="group min-w-0 overflow-hidden rounded-xl border border-border bg-elevated text-left transition-colors hover:border-accent/40">
                 <div className="relative aspect-square overflow-hidden bg-card">
-                  <FolderArtwork folder={folder} />
+                  <FolderArtwork folder={folder} quality="full" />
                   {!folder.artwork_path && !folder.artwork_tracks?.length && <Folder size={38} className="absolute inset-0 m-auto text-muted" />}
                   <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/35 to-transparent px-3 pb-3 pt-10">
                     <p className="truncate text-sm font-medium text-white">{folder.name}</p>

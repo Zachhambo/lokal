@@ -23,6 +23,7 @@ import { FORMATS, MP3_BITRATES, savedFormat } from '../downloadLinks'
 import { peekCache, writeCache, usePageReady } from '../pageCache'
 import { useLibraryJobs, startLyricsIndex, cancelLyricsIndex, startGenres, readGenresStatus } from '../libraryJobs'
 import SectionSwap, { ReadyWhen } from '../components/SectionSwap'
+import LibraryCoverArt from '../components/LibraryCoverArt'
 import AddonsSettings from '../components/AddonsSettings'
 import ProviderConnections from '../components/ProviderConnections'
 import { DEFAULT_DISCORD_CLIENT_ID } from '../discord'
@@ -3390,7 +3391,7 @@ activeCategory === 'data' ? usersTried
                         <div key={track.id} className={`rounded-xl border px-3 py-3 flex items-center gap-3 ${suggested ? 'border-accent/40 bg-accent/10' : 'border-border bg-elevated/40'}`}>
                           <div className="w-10 h-10 rounded-lg overflow-hidden bg-card border border-border flex items-center justify-center flex-shrink-0">
                             {track.artwork_path ? (
-                              <img src={api.isElectron ? `file://${track.artwork_path}` : api.artworkURL(track.id)} className="w-full h-full object-cover" />
+                              <LibraryCoverArt track={track} quality="thumbnail" className="w-full h-full object-cover" />
                             ) : (
                               <Music2 size={15} className="text-muted" />
                             )}

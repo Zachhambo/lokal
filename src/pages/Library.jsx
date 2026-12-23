@@ -498,7 +498,7 @@ export default function Library() {
                 className="flex flex-col gap-2 text-left group"
               >
                 <div className="relative w-full aspect-square rounded-xl bg-elevated border border-border overflow-hidden flex items-center justify-center">
-                  {src ? <LibraryCoverArt track={t} alt={t.title} className="w-full h-full object-cover" /> : <Music size={28} className="text-muted" />}
+                  {src ? <LibraryCoverArt track={t} alt={t.title} quality="full" className="w-full h-full object-cover" /> : <Music size={28} className="text-muted" />}
                 </div>
                 <div>
                   <p className="text-xs font-medium text-white truncate">{t.title}</p>

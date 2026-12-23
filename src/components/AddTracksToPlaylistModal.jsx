@@ -3,7 +3,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { motion } from 'framer-motion'
 import { AlertCircle, Check, Music, Plus, RefreshCw, Search } from 'lucide-react'
 import Modal from './Modal'
-import FadeImg from './FadeImg'
+import LibraryCoverArt from './LibraryCoverArt'
 import { api } from '../api'
 import { peekCache, writeCache } from '../pageCache'
 
@@ -155,7 +155,7 @@ export default function AddTracksToPlaylistModal({ open, onClose, playlistId, ex
                   <div key={track.id} className="flex items-center gap-3 rounded-xl border border-border bg-card/40 px-3 py-2">
                     <div className="w-10 h-10 rounded-lg bg-elevated border border-border overflow-hidden flex items-center justify-center flex-shrink-0">
                       {track.artwork_path ? (
-                        <FadeImg src={api.isElectron ? `file://${track.artwork_path}` : api.artworkURL(track.id)} className="w-full h-full object-cover" alt="" loading="lazy" />
+                        <LibraryCoverArt track={track} quality="thumbnail" className="w-full h-full object-cover" />
                       ) : (
                         <Music size={16} className="text-muted" />
                       )}
