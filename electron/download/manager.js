@@ -21,7 +21,9 @@ const { AC4_CODEC_SQL } = require('../quality/editionDuplicates')
 const path = require('path')
 const os = require('os')
 const fs = require('fs-extra')
-const { buildArgs, resolveFormat, isYouTube, youtubeMusicPlaylistId } = require('./args')
+const { buildArgs, resolveFormat, isYouTube, isSoundCloud, isMonochrome, isKouzu, youtubeMusicPlaylistId } = require('./args')
+const { SESSION_REQUIRED_MESSAGE: MONOCHROME_SESSION_REQUIRED_MESSAGE } = require('../online/monochrome')
+const kouzu = require('../online/kouzu')
 const { finishFile } = require('./postprocess')
 const { isCookieError, markUnreadable, COOKIE_FAILURE_MESSAGE } = require('../ipc/ytCookies')
 const { jsRuntimeRefused } = require('../online/jsRuntime')
@@ -41,45 +43,78 @@ const TRANSIENT = /HTTP Error (?:429|5\d\d)|Too Many Requests|timed? ?out|Connec
 // YouTube refusing this yt-dlp (it changes its player every few weeks and
 // yt-dlp follows): a newer yt-dlp, or another player client, usually fixes it.
 const YOUTUBE_BLOCKED = /HTTP Error 403|Requested format is not available|nsig extraction failed|Signature extraction failed|n challenge solving failed|Only images are available/i
+const SOUNDCLOUD_OUTDATED_YTDLP = /HTTP Error (?:401|403)|Requested format is not available|Unable to extract|Unable to download JSON metadata/i
 // Player clients that have been getting through when the default ones are refused.
 const FALLBACK_CLIENTS = ['--extractor-args', 'youtube:player_client=default,visionos,web_embedded,mweb']
 const TOOL_UPDATE_COOLDOWN_MS = 6 * 60 * 60 * 1000
 
 // Retrying won't change anything.
-const PERMANENT = /Video unavailable|Private video|members[- ]only|Sign in to confirm your age|confirm you.re not a bot|copyright|not available in your country|has been removed|account .* terminated|Unsupported URL|is not a valid URL|Requested format is not available|No video formats found|Premieres in|live event will begin/i
+const PERMANENT = /Video unavailable|Private video|members[- ]only|Sign in to confirm your age|confirm you.re not a bot|copyright|not available in your country|has been removed|account .* terminated|Unsupported URL|is not a valid URL|Requested format is not available|No video formats found|Premieres in|live event will begin|DRM protected|SESSION_REQUIRED/i
 
 function mergePackageDownloadTags(meta = {}, existing = {}) {
+  const placeholders = new Set(['unknown', 'unknown album', 'untitled', 'untitled album', 'n/a', 'na', 'none', 'null', 'undefined'])
   const album = [meta.album, meta.album_name, existing.album]
     .map(value => typeof value === 'string' ? value.trim() : '')
-    .find(value => value && !new Set(['unknown', 'unknown album', 'untitled', 'untitled album', 'n/a', 'na', 'none', 'null', 'undefined']).has(value.toLowerCase().replace(/ +/g, ' ')))
-  return {
+    .find(value => value && !placeholders.has(value.toLowerCase().replace(/ +/g, ' ')))
+  const definedExisting = Object.fromEntries(
+    Object.entries(existing || {}).filter(([, value]) =>
+      value !== undefined && value !== null && value !== '' && value !== 0 && !(typeof value === 'string' && !value.trim())
+    )
+  )
+  const yearMatch = String(meta.year || meta.release_date || meta.releaseDate || '').match(/\b(1[89]\d{2}|20\d{2}|21\d{2})\b/)
+  const albumArtist = meta.album_artist || meta.albumArtist
+  const genre = typeof meta.genre === 'string' ? meta.genre : (Array.isArray(meta.genres) ? meta.genres.find(v => typeof v === 'string' && v.trim()) : undefined)
+  const fromMeta = {
     title: meta.title || meta.name,
     artist: meta.artist || (Array.isArray(meta.artists) ? meta.artists.join(', ') : meta.artists),
     album,
-    cover: meta.cover_url,
-    year: Number(String(meta.release_date || '').slice(0,4)) || undefined,
-    track: meta.track_number,
-    disc: meta.disc_number,
-    isrc: meta.isrc,
-    genre: meta.genre,
-    ...existing,
+    album_artist: typeof albumArtist === 'string' && albumArtist.trim() ? albumArtist.trim() : undefined,
+    cover: meta.cover_url || meta.coverUrl,
+    year: yearMatch ? Number(yearMatch[1]) : undefined,
+    track: Number(meta.track_number ?? meta.trackNumber) || undefined,
+    disc: Number(meta.disc_number ?? meta.discNumber) || undefined,
+    isrc: meta.isrc || undefined,
+    genre: typeof genre === 'string' && genre.trim() ? genre.trim() : undefined,
+  }
+  const definedMeta = Object.fromEntries(
+    Object.entries(fromMeta).filter(([, value]) => value !== undefined && value !== null && value !== '')
+  )
+  return {
+    ...definedMeta,
+    ...definedExisting,
     // Source tags may be empty or placeholders; resolved provider metadata wins.
-    album,
+    ...(album ? { album } : {}),
   }
 }
 
-function friendlyError(lines, fallback) {
+function friendlyError(lines, fallback, url = '') {
   const text = Array.isArray(lines) ? lines.join('\n') : String(lines || '')
   if (isCookieError(text)) return COOKIE_FAILURE_MESSAGE
+  if (url && isMonochrome(url) && /HTTP Error 401|SESSION_REQUIRED/i.test(text)) {
+    return MONOCHROME_SESSION_REQUIRED_MESSAGE
+  }
+  if (/DRM protected/i.test(text)) {
+    return 'This track is DRM-protected by the source and cannot be downloaded.'
+  }
   if (/HTTP Error 403|Requested format is not available|nsig extraction failed|Signature extraction failed|n challenge solving failed/i.test(text)) {
-    return 'YouTube refused the download (it blocks older yt-dlp versions). Update yt-dlp in Settings → External Tools, then retry.'
+    if (!url || isYouTube(url)) {
+      return 'YouTube refused the download (it blocks older yt-dlp versions). Update yt-dlp in Settings → External Tools, then retry.'
+    }
+    if (isSoundCloud(url)) {
+      return 'SoundCloud refused the download or offered no downloadable format. Update yt-dlp in Settings → External Tools, then retry.'
+    }
+    return `${sourceLabel(url)} refused the download. Update yt-dlp in Settings → External Tools, then retry.`
   }
   if (/confirm you.re not a bot/i.test(text)) return 'YouTube asked to confirm you are not a bot. Set your YouTube cookie in Settings → Library → Use YouTube Cookies.'
   if (/Sign in to confirm your age/i.test(text)) return 'This video is age-restricted. Turn on YouTube cookies in Settings → Library to download it.'
   if (/Private video/i.test(text)) return 'This video is private.'
   if (/Video unavailable|has been removed/i.test(text)) return 'This video is unavailable.'
   if (/not available in your country/i.test(text)) return 'This video is not available in your country.'
-  if (/HTTP Error 429|Too Many Requests/i.test(text)) return 'YouTube is rate-limiting downloads. Try again in a while, or turn on YouTube cookies.'
+  if (/HTTP Error 429|Too Many Requests/i.test(text)) {
+    return !url || isYouTube(url)
+      ? 'YouTube is rate-limiting downloads. Try again in a while, or turn on YouTube cookies.'
+      : `${sourceLabel(url)} is rate-limiting downloads. Try again in a while.`
+  }
   const last = (Array.isArray(lines) ? lines : text.split('\n')).filter(l => /ERROR:/.test(l)).pop()
   return last ? last.replace(/^.*?ERROR:\s*/, '').replace(/^\[[^\]]+\]\s*[^:]*:\s*/, '').slice(0, 240) || fallback : fallback
 }
@@ -626,8 +661,9 @@ class DownloadManager {
       try { addonRequest = addonDownloadRequest(this.db(), opts.addonSource.provider, opts.addonSource.id).url === url } catch {}
     }
     if (kind !== 'soulseek' && !packageSource && !addonRequest && !isHttpUrl(url)) return { error: 'Only http(s) links can be downloaded.' }
-    // Soulseek downloads go through slskd, not yt-dlp.
-    const check = kind === 'soulseek' || kind === 'music-video' || packageSource || addonRequest
+    const kouzuRequest = kind === 'single' && isKouzu(url)
+    // Soulseek and Kouzu downloads do not go through yt-dlp.
+    const check = kind === 'soulseek' || kind === 'music-video' || packageSource || addonRequest || kouzuRequest
       ? { tools: this.deps.findTools?.() || {} }
       : this.checkTools()
     if (check.error) return check
@@ -1005,6 +1041,7 @@ class DownloadManager {
   start(job) {
     if (job.kind === 'music-video') return this.startMusicVideo(job)
     if (this.isPackageSource(job.opts?.addonSource)) return this.startPackage(job)
+    if (job.kind === 'single' && isKouzu(job.url)) return this.startKouzu(job)
     // An addon download: its link expires, so ask the addon for a fresh one
     // right before yt-dlp starts (first run, restart or retry alike). The job
     // holds its slot meanwhile.
@@ -1183,6 +1220,82 @@ class DownloadManager {
   }
 
   // Package downloads and HTTP DASH/hybrid staging both yield a local artifact.
+  startKouzu(job) {
+    return this.startAddonArtifact(job, async (controller) => {
+      const id = kouzu.idFromUrl(job.url)
+      if (!id) throw new Error('Invalid Kouzu track link.')
+      const apiKey = this.settings()?.kouzu_api_key || ''
+      this.update(job, { status: 'downloading', message: 'Resolving Kouzu lossless audio…', error: null, seen: false })
+      const stream = await kouzu.resolveStream(id, {
+        apiKey,
+        quality: 'best',
+        force: true,
+        signal: controller.signal,
+        probeHeader: false,
+      })
+      const candidates = [stream.url, ...(Array.isArray(stream.fallbackUrls) ? stream.fallbackUrls : [])]
+      let res = null
+      let lastError = null
+      for (let i = 0; i < candidates.length; i++) {
+        try {
+          res = await fetch(candidates[i], { headers: stream.headers, signal: controller.signal })
+          if (res.ok) break
+          try { await res.body?.cancel?.() } catch {}
+          lastError = new Error(`Kouzu CDN returned HTTP ${res.status}`)
+          res = null
+        } catch (err) {
+          lastError = err
+          if (controller.signal.aborted) throw err
+        }
+      }
+      if (!res?.ok || !res.body) throw lastError || new Error('Could not download audio from Kouzu.')
+      const ext = stream.ext === 'm4a' ? '.m4a' : '.flac'
+      const tempDir = path.join(os.tmpdir(), 'lokal-kouzu-downloads')
+      await fs.ensureDir(tempDir)
+      const tempFile = path.join(tempDir, `kouzu-${id}-${Date.now()}${ext}`)
+      const total = Number(res.headers.get('content-length')) || 0
+      const out = fs.createWriteStream(tempFile)
+      let received = 0
+      const reader = res.body.getReader()
+      try {
+        for (;;) {
+          controller.signal.throwIfAborted()
+          const { done, value } = await reader.read()
+          if (done) break
+          if (!out.write(value)) {
+            await new Promise((resolve, reject) => {
+              out.once('drain', resolve)
+              out.once('error', reject)
+            })
+          }
+          received += value.byteLength
+          if (total > 0) {
+            const pct = Math.min(99, Math.floor((received / total) * 100))
+            this.update(job, { progress: pct, message: `Downloading from Kouzu… ${pct}%` })
+          }
+        }
+        await new Promise((resolve, reject) => {
+          out.on('finish', resolve)
+          out.on('error', reject)
+          out.end()
+        })
+      } catch (err) {
+        try { reader.cancel().catch(() => {}) } catch {}
+        try { out.destroy() } catch {}
+        await fs.remove(tempFile).catch(() => {})
+        throw err
+      }
+      if (received <= 0) {
+        await fs.remove(tempFile).catch(() => {})
+        throw new Error('Kouzu returned an empty audio file.')
+      }
+      return {
+        file: tempFile,
+        cleanup: () => fs.remove(tempFile).catch(() => {}),
+      }
+    })
+  }
+
   // Copy it before postprocessing; the HTTP file still belongs to playback's cache.
   startAddonArtifact(job, loadArtifact) {
     const controller = new AbortController(), runId = Symbol('package-run')
@@ -1467,7 +1580,7 @@ class DownloadManager {
         // its metadata was already set during the copy/remux and verified.
         const done = job.opts.explicitAtmosDownload
           ? { filePath: filepath, lyrics: null, cover: false }
-          : await finishFile(filepath, { db: this.db(), settings, url: job.url, meta, kind: job.kind, outputDir, known: job.opts?.tags || null, recoverArtwork: !!job.opts?.addonSource })
+          : await finishFile(filepath, { db: this.db(), settings, url: job.url, meta, kind: job.kind, outputDir, known: job.opts?.tags || null, recoverArtwork: !!job.opts?.addonSource, addonSource: job.opts?.addonSource || null })
         finalPath = done.filePath
         this.moveJobPath(job, filepath, finalPath)
         // All writes finish in private staging before the scanner sees it.
@@ -1938,7 +2051,18 @@ class DownloadManager {
       }
     }
 
-    if (!err && job.attempt < RETRY_DELAYS_MS.length && TRANSIENT.test(text) && !PERMANENT.test(text)) {
+    if (!err && !partial && isSoundCloud(job.url) && !/DRM protected/i.test(text) && SOUNDCLOUD_OUTDATED_YTDLP.test(text)) {
+      if (!job.triedToolUpdate && this.deps.updateTools && Date.now() - (this.toolsUpdatedAt || 0) > TOOL_UPDATE_COOLDOWN_MS) {
+        job.triedToolUpdate = true
+        job.waitingForTools = true
+        this.update(job, { status: 'queued', message: 'SoundCloud refused this yt-dlp. Updating yt-dlp...', speed: null, eta: null }, { persist: true })
+        this.refreshTools()
+        return
+      }
+    }
+
+    const monochromeBlocked = isMonochrome(job.url) && /HTTP Error 401|SESSION_REQUIRED/i.test(text)
+    if (!err && !monochromeBlocked && job.attempt < RETRY_DELAYS_MS.length && TRANSIENT.test(text) && !PERMANENT.test(text)) {
       const delay = RETRY_DELAYS_MS[job.attempt]
       job.attempt++
       job.retryAt = Date.now() + delay
@@ -1947,7 +2071,7 @@ class DownloadManager {
       return
     }
 
-    this.fail(job, err ? err.message : friendlyError(lines, code === null ? 'Download stopped' : `Download failed (exit ${code})`))
+    this.fail(job, err ? err.message : friendlyError(lines, code === null ? 'Download stopped' : `Download failed (exit ${code})`, job.url))
   }
 
   fail(job, message) {
