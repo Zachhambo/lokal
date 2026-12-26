@@ -8,6 +8,7 @@ const http = require('http')
 const { downloadImageWithTimeout } = require('../artworkDownload')
 const artistRoles = require('../artistRoles')
 const mm = require('../musicMetadata')
+const { replayGainDb } = require('../opusReplayGain')
 const quality = require('../quality')
 const { findAudioEditionDuplicate } = require('../quality/editionDuplicates')
 const addedDate = require('../addedDate')
@@ -753,7 +754,7 @@ async function scanFolder(folderPath, {
       }
       const artwork = await extractArtwork(
         meta, trackId, localFolderArtwork || previousArtwork || folderArtwork)
-      const replaygain = c.replayGainTrackGain || null
+      const replaygain = replayGainDb(c.replayGainTrackGain)
       const audioQuality = quality.qualityFields(meta)
       audioQuality.atmos_verified = await quality.probeAtmosFile(filePath, { codec: audioQuality.codec })
       batch.push({ id: trackId, file_path: filePath, file_hash: trackId, title, artist, album: c.album?.trim() || 'Unknown Album', album_artist: c.albumArtist?.trim() || null, track_num: c.trackNumber || null, year: c.year || null, genre: c.genres?.[0] || null, duration, artwork_path: artwork, bitrate: meta.format.bitrate ? Math.round(meta.format.bitrate / 1000) : null, last_modified: stat.mtimeMs, replaygain, quality: audioQuality, added: addedDate.fromMeta(meta), isNew: !existing, titleGuessed: !rawTitle, artistGuessed: !rawArtist })
@@ -2342,7 +2343,7 @@ async function indexSingleFile(filePath, opts = {}) {
     }
   }
 
-  const replaygain = c.replayGainTrackGain || null
+  const replaygain = replayGainDb(c.replayGainTrackGain)
   const audioQuality = quality.qualityFields(meta)
   audioQuality.atmos_verified = await quality.probeAtmosFile(filePath, { codec: audioQuality.codec })
   const album = requestedAlbum || c.album?.trim() || 'Unknown Album'
