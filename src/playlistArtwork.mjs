@@ -11,7 +11,7 @@ export function playlistArtworkCandidates(tracks, limit = 4) {
     const source = local || remote
     if (!source || seen.has(source)) continue
     seen.add(source)
-    covers.push({ source, isLocal: !!local })
+    covers.push({ source, isLocal: !!local, trackId: track.id || track.track_id || null })
     if (covers.length === limit) break
   }
   return covers

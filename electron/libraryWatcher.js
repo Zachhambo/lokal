@@ -184,8 +184,19 @@ function selectedRoot(folder) {
 }
 
 async function scan(folder) {
+  const started = Date.now()
   activeCatchUps++
-  try { return await scanRoot(folder) } finally { activeCatchUps-- }
+  console.log(`[libraryWatcher] Catch-up scan starting: ${folder}`)
+  try {
+    const complete = await scanRoot(folder)
+    console.log(`[libraryWatcher] Catch-up scan finished: ${folder} (${Date.now() - started}ms, complete=${complete})`)
+    return complete
+  } catch (error) {
+    console.warn(`[libraryWatcher] Catch-up scan failed: ${folder} (${Date.now() - started}ms): ${error.message}`)
+    throw error
+  } finally {
+    activeCatchUps--
+  }
 }
 
 async function scanRoot(folder) {
@@ -310,10 +321,15 @@ function catchUpLater(folder) {
 function scheduleStartupReconciliation(folderPaths = configuredRoots()) {
   if (startupReconciliationScheduled) return
   startupReconciliationScheduled = true
+  const paths = Array.isArray(folderPaths) ? folderPaths : []
+  console.log(`[libraryWatcher] Startup reconciliation requested for ${paths.length} root(s)`)
+  let queued = 0
   for (const value of Array.isArray(folderPaths) ? folderPaths : []) {
     if (typeof value !== 'string' || !value.trim()) continue
     catchUpLater(path.resolve(value.trim()))
+    queued++
   }
+  console.log(`[libraryWatcher] Startup reconciliation queued ${queued} root(s)`)
 }
 
 function attachWatcher(next) {

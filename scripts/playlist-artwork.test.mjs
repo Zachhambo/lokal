@@ -30,3 +30,10 @@ test('very large playlists inspect at most 64 song entries', () => {
   }))
   assert.deepEqual(playlistArtworkCandidates(rows).map(item => item.source), ['/early.jpg'])
 })
+
+test('local playlist candidates preserve the track id for full-resolution headers', () => {
+  const [item] = playlistArtworkCandidates([
+    { id: 'track-1', artwork_path: '/early.jpg' },
+  ])
+  assert.equal(item.trackId, 'track-1')
+})

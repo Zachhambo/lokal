@@ -567,8 +567,9 @@ function createWindow() {
     // after the page has settled, never discarded.
     try {
       const watcher = require('./libraryWatcher')
-      watcher.deferStartupWork(4500)
+      watcher.deferStartupWork(15000)
       watcher.scheduleStartupReconciliation()
+      console.log('[startup] Library reconciliation deferred for 15s')
     } catch (error) {
       console.warn('[libraryWatcher] Startup reconciliation not scheduled:', error.message)
     }
@@ -729,7 +730,7 @@ app.whenReady().then(async () => {
       }
     } catch (e) { console.error('Mornye repository refresh:', e.message) }
   }
-  setTimeout(() => { runMornyeRefresh(0) }, 8000).unref?.()
+  setTimeout(() => { runMornyeRefresh(0) }, 45000).unref?.()
   setInterval(() => { runMornyeRefresh(6 * 60 * 60 * 1000) }, 6 * 60 * 60 * 1000).unref?.()
 
 
@@ -1109,10 +1110,11 @@ ipcMain.handle('updater:install', () => IS_LINUX_DEB ? linuxDebUpdater.install()
     console.log('[updater] automatic update checks are off')
   } else {
     setTimeout(() => {
+      console.log('[startup] Update check starting')
       Promise.resolve(IS_LINUX_DEB ? linuxDebUpdater.check() : autoUpdater.checkForUpdates()).catch(err => {
         console.log('[updater] check failed:', err.message)
       })
-    }, 3000)
+    }, 30000)
   }
 })
 app.on('window-all-closed', () => {

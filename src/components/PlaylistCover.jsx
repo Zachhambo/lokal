@@ -45,7 +45,10 @@ export default function PlaylistCover({
       .then(rows => {
         if (cancelled) return
         const choices = playlistArtworkCandidates(rows, hero ? 12 : 4)
-        setArtworks(choices.map(art => art.isLocal ? artSrc(art.source) : art.source))
+        setArtworks(choices.map(art => {
+          if (hero && art.isLocal && art.trackId) return api.fullArtworkURL(art.trackId)
+          return art.isLocal ? artSrc(art.source) : art.source
+        }))
       })
       .catch(() => { if (!cancelled) setArtworks([]) })
     return () => { cancelled = true }
