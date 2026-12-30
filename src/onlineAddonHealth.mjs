@@ -1,6 +1,6 @@
 // Automatic Discovery can move past an unhealthy HTTP addon without changing
 // the listener's saved provider priority or disabling explicitly chosen playback.
-// Morneye packages can legitimately prepare a file and are not subject to this.
+// Mornye packages can legitimately prepare a file and are not subject to this.
 export const AUTOMATIC_HTTP_BUDGET_MS = 6000
 export const AUTOMATIC_HTTP_PREPARE_BUDGET_MS = 6000
 export const AUTOMATIC_HTTP_COOLDOWN_MS = 30000

@@ -98,7 +98,7 @@ async function search(query, provider = 'yt', options = {}) {
   try {
     const auth = provider === 'yt' && accountSession ? await accountSession.credentials() : {}
     // Only automatic HTTP add-on fallback gets the short connection deadline.
-    // A Morneye package may be staging a real file and must not inherit it.
+    // A Mornye package may be staging a real file and must not inherit it.
     const isHttpAddon = sources.addons.keyOfProvider(provider) &&
       sources.addons.searchable(getDB()).some(addon =>
         addon.provider === provider && addon.kind !== 'mornye')

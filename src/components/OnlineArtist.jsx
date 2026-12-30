@@ -75,7 +75,7 @@ export function useOnlineArtist(fallbackName, enabled = true, { anchor = null, h
   useEffect(() => {
     if (!enabled || !fallbackName) return undefined
     // Spotify/Apple artist IDs scope this page and its cache; they are not
-    // YouTube channel IDs or Morneye add-on artist IDs.
+    // YouTube channel IDs or Mornye add-on artist IDs.
     const lookupAnchor = String(anchor?.provider || '').startsWith('catalogue:')
       ? null : anchor
     const version = ++request.current

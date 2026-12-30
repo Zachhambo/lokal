@@ -11,7 +11,19 @@ const { ExtensionHost, safePath, runTool, mediaInfo } = require('./host')
 const { ExtensionRuntime } = require('./runtime')
 
 const REGISTRY = 'https://raw.githubusercontent.com/mornyeapp/Mornye-Extension/refs/heads/main/registry.json'
-const COMPAT_VERSION = '5.3.0'
+const COMPAT_VERSION = '5.6.0'
+const SEMVER_RE = /^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/
+function effectiveCompatVersion(minAppVersion) {
+  const candidate = typeof minAppVersion === 'string' && SEMVER_RE.test(minAppVersion.trim()) ? minAppVersion.trim() : ''
+  return candidate && compareVersions(candidate, COMPAT_VERSION) > 0 ? candidate : COMPAT_VERSION
+}
+function hasSupportedFeatures(required = []) {
+  for (const item of required || []) {
+    const match = String(item).match(/^([A-Za-z]+)@(\d+)$/)
+    if (!match || !FEATURES[match[1]] || FEATURES[match[1]] < Number(match[2])) return false
+  }
+  return true
+}
 const FEATURES = { signedSession: 3, sessionRefresh: 1, sessionGrant: 1, globalAction: 1, webviewAuth: 1, downloadSegments: 1, patternedFileTransform: 1, preparedContext: 1, accountForms: 1, accountDownloadMode: 1, directMedia: 1, deferredPreview: 1 }
 const hash = value => crypto.createHash('sha256').update(String(value)).digest('hex')
 const keyOf = name => crypto.createHash('sha1').update(`spotiflac:${name}`).digest('hex').slice(0,10)
@@ -19,7 +31,7 @@ function compareVersions(a,b) {
   const left=String(a || '0').split('.').map(v=>Number(v)||0),right=String(b || '0').split('.').map(v=>Number(v)||0)
   for(let i=0;i<Math.max(left.length,right.length);i++){const d=(left[i]||0)-(right[i]||0);if(d)return Math.sign(d)}return 0
 }
-// Morneye 5.3 uses opaque links for previews so search does not request a
+// Mornye 5.3 uses opaque links for previews so search does not request a
 // preview for every result. Only explicitly requested previews are resolved.
 function parseDeferredPreviewLink(link) {
   if (typeof link !== 'string' || !link.startsWith('mornye-preview:')) return null
@@ -37,7 +49,6 @@ function validateManifest(manifest) {
   // Download providers, or metadata addons that read playlist links (Spotify
   // Web, Apple Music): those are only used to sync linked playlists.
   if(!Array.isArray(manifest.type)||!(manifest.type.includes('download_provider')||manifest.type.includes('metadata_provider')&&manifest.urlHandler?.enabled))throw new Error('Only download-capable or playlist-link Mornye addons can be installed')
-  if(compareVersions(manifest.minAppVersion,COMPAT_VERSION)>0)throw new Error(`This addon requires Mornye compatibility ${manifest.minAppVersion}`)
   for(const required of manifest.requiredRuntimeFeatures || []){
     const match=String(required).match(/^([A-Za-z]+)@(\d+)$/)
     if(!match||!FEATURES[match[1]]||FEATURES[match[1]]<Number(match[2]))throw new Error(`Unsupported runtime feature: ${required}`)
@@ -330,7 +341,7 @@ class PackageService {
     const resources=['stream',...(addon.methods.includes('customSearch')||addon.methods.includes('searchTracks')?['search']:[]),...['album','artist','playlist'].filter(r=>addon.methods.includes(`get${r[0].toUpperCase()+r.slice(1)}`))]
     let icon=null
     if(addon.manifest.icon){try{const file=safePath(path.join(this.root,'packages',addon.key),addon.manifest.icon);const data=fs.readFileSync(file);if(data.length<256*1024&&/\.(png|jpg|jpeg|webp)$/i.test(file))icon=`data:image/${/\.png$/i.test(file)?'png':/\.webp$/i.test(file)?'webp':'jpeg'};base64,${data.toString('base64')}`}catch{}}
-    return {key:addon.key,provider:`a-${addon.key}`,id:addon.name,name:addon.manifest.displayName,version:addon.manifest.version,description:addon.manifest.description || '',icon:icon||require('../online/addonBrand').addonIcon({name:addon.manifest.displayName,id:addon.name}),resources,enabled:!!addon.enabled,installedAt:addon.installed_at,kind:'mornye',host:'Mornye package',repositoryId:addon.repository_id,settingsSchema:schema,settings:{...Object.fromEntries(Object.entries(values).filter(([k])=>!secretKeys.has(k)&&k!=='qualitySettings')),qualitySettings},configuredSecrets:[...secretKeys].filter(k=>values[k]),qualityOptions:addon.manifest.qualityOptions || [],signedSession:!!addon.manifest.signedSession,actions:addon.manifest.globalActions || [],searchFilters:addon.manifest.searchBehavior?.filters || [],compatibilityVersion:COMPAT_VERSION,access:this.access(addon,values),linksOnly:!addon.manifest.type.includes('download_provider')}
+    return {key:addon.key,provider:`a-${addon.key}`,id:addon.name,name:addon.manifest.displayName,version:addon.manifest.version,description:addon.manifest.description || '',icon:icon||require('../online/addonBrand').addonIcon({name:addon.manifest.displayName,id:addon.name}),resources,enabled:!!addon.enabled,installedAt:addon.installed_at,kind:'mornye',host:'Mornye package',repositoryId:addon.repository_id,settingsSchema:schema,settings:{...Object.fromEntries(Object.entries(values).filter(([k])=>!secretKeys.has(k)&&k!=='qualitySettings')),qualitySettings},configuredSecrets:[...secretKeys].filter(k=>values[k]),qualityOptions:addon.manifest.qualityOptions || [],signedSession:!!addon.manifest.signedSession,actions:addon.manifest.globalActions || [],searchFilters:addon.manifest.searchBehavior?.filters || [],compatibilityVersion:effectiveCompatVersion(addon.manifest.minAppVersion),access:this.access(addon,values),linksOnly:!addon.manifest.type.includes('download_provider')}
   }
   /**
    * Whether an addon still needs setting up before it can stream or download:
@@ -428,7 +439,7 @@ class PackageService {
   }
   catalogue(id) {
     const repos=id?[this.db.prepare('SELECT * FROM mornye_repositories WHERE id=?').get(id)].filter(Boolean):this.db.prepare('SELECT * FROM mornye_repositories').all()
-    return repos.flatMap(repo=>JSON.parse(repo.index_json || '[]').map(entry=>{const installed=this.find(keyOf(entry.id));return {...entry,repositoryId:repo.id,installed:!!installed,installedVersion:installed?.manifest.version,updateAvailable:!!installed&&compareVersions(entry.version,installed.manifest.version)>0,compatible:compareVersions(entry.min_app_version,COMPAT_VERSION)<=0}}))
+    return repos.flatMap(repo=>JSON.parse(repo.index_json || '[]').map(entry=>{const installed=this.find(keyOf(entry.id));return {...entry,repositoryId:repo.id,installed:!!installed,installedVersion:installed?.manifest.version,updateAvailable:!!installed&&compareVersions(entry.version,installed.manifest.version)>0,compatible:hasSupportedFeatures(entry.required_runtime_features || entry.requiredRuntimeFeatures)}}))
   }
   removeRepo(id) {this.db.prepare('DELETE FROM mornye_repositories WHERE id=?').run(id);return {ok:true}}
   async locked(key, action) {

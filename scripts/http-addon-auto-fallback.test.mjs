@@ -17,14 +17,14 @@ import {
 
 const first = { id: 'a-0123456789', label: 'First HTTP', addon: true, package: false }
 const second = { id: 'a-abcdef0123', label: 'Second HTTP', addon: true, package: false }
-const native = { id: 'a-bbbb222222', label: 'Morneye', addon: true, package: true }
+const native = { id: 'a-bbbb222222', label: 'Mornye', addon: true, package: true }
 const candidate = { title: 'Track', artist: 'Artist' }
 const match = (provider) => ({ ...candidate, id: 'stream-1', provider })
 const ghost = (item) => ({
   ...item, id: 'saved', file_path: 'ghost://addon/abcdef0123/stream-1',
 })
 
-test('Morneye packages retain their long preparation window, HTTP uses 6s budgets and 2-strike 30s cooldown', () => {
+test('Mornye packages retain their long preparation window, HTTP uses 6s budgets and 2-strike 30s cooldown', () => {
   assert.equal(isHttpAddonSource(first), true)
   assert.equal(isHttpAddonSource(native), false)
   assert.equal(isHttpAddonSource({ id: 'yt' }), false)

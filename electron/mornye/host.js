@@ -8,6 +8,18 @@ const binary = require('./crypto')
 const { validateURL } = require('./network')
 
 const MAX_READ = 16 * 1024 * 1024
+const BASE_COMPAT_VERSION = '5.6.0'
+function compatVersionFor(minAppVersion) {
+  const raw = typeof minAppVersion === 'string' ? minAppVersion.trim() : ''
+  if (!/^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/.test(raw)) return BASE_COMPAT_VERSION
+  const left = raw.split('.').map(v => parseInt(v, 10) || 0)
+  const right = BASE_COMPAT_VERSION.split('.').map(v => parseInt(v, 10) || 0)
+  for (let i = 0; i < Math.max(left.length, right.length); i++) {
+    const diff = (left[i] || 0) - (right[i] || 0)
+    if (diff) return diff > 0 ? raw : BASE_COMPAT_VERSION
+  }
+  return BASE_COMPAT_VERSION
+}
 const sanitize = value => String(value || '').replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/[. ]+$/, '').slice(0, 180)
 function contained(root, value) { const relative = path.relative(root, value); return relative === '' || !relative.startsWith(`..${path.sep}`) && relative !== '..' && !path.isAbsolute(relative) }
 function safePath(root, raw, grants = []) {
@@ -357,8 +369,8 @@ class ExtensionHost {
     }
     if(name==='utils'){
       if(action==='isDownloadCancelled'||action==='isRequestCancelled')return this.signal.aborted
-      if(action==='appVersion')return '5.3.0'
-      if(action==='appUserAgent')return `Lokal/${require('../../package.json').version} Mornye-compatible/5.3.0`
+      if(action==='appVersion')return compatVersionFor(this.addon?.manifest?.minAppVersion)
+      if(action==='appUserAgent')return `Lokal/${require('../../package.json').version} Mornye-compatible/${compatVersionFor(this.addon?.manifest?.minAppVersion)}`
       if(action==='randomUserAgent')return 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36'
       if(action==='setDownloadStatus'){this.onProgress?.({message:String(args[0]).slice(0,200)});return true}
       if(action==='getResolutionRemainingMs')return Math.max(0,60000-(Date.now()-this.startedAt))
