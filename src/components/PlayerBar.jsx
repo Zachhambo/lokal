@@ -1,6 +1,6 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Play, Pause, SkipBack, SkipForward, Shuffle, Repeat, Repeat1, Volume2, VolumeX, Heart, FolderOpen, AudioWaveform, Mic2, PanelRight, Maximize2, ListMusic, Plus, Moon, X, Radio, Gem, Cast, Clock, ListEnd, Disc3, Edit2, Camera, Download, SlidersHorizontal } from 'lucide-react'
+import { Play, Pause, SkipBack, SkipForward, Shuffle, Repeat, Repeat1, Volume2, VolumeX, Heart, FolderOpen, AudioWaveform, Mic2, PanelRight, Maximize2, ListMusic, Plus, Moon, X, Radio, Gem, Cast, Clock, ListEnd, Disc3, Edit2, Camera, Download, SlidersHorizontal, Gauge } from 'lucide-react'
 import { usePlayerStore, useAppStore, volumeLimit } from '../store/player'
 import { useShallow } from 'zustand/react/shallow'
 import { useNavigate } from 'react-router-dom'
@@ -38,6 +38,7 @@ import { useCastStore } from '../cast/castStore'
 import MarqueeText from './MarqueeText'
 import TrackArtistLinks from './TrackArtistLinks'
 import { useVolumeWheel } from '../volumeWheel'
+import { SPEED_MAX, SPEED_MIN, SPEED_STEP, usePlaybackSpeed } from '../playbackSpeed.mjs'
 
 const folderPathForTrack = (trackPath, musicRoot) => {
   if (!trackPath || String(trackPath).startsWith('ghost://') || !musicRoot) return null
@@ -108,6 +109,12 @@ export default function PlayerBar() {
   const [likeAnim, setLikeAnim] = useState(false)
   const [showAudioPipeline, setShowAudioPipeline] = useState(false)
   const [showEqualizer, setShowEqualizer] = useState(false)
+  const [showPlaybackSpeed, setShowPlaybackSpeed] = useState(false)
+  const playbackSpeedRef = useRef(null)
+  const playbackSpeed = usePlaybackSpeed(s => s.speed)
+  const setPlaybackSpeed = usePlaybackSpeed(s => s.setSpeed)
+  const latestPlaybackSpeed = useRef({ speed: playbackSpeed, setSpeed: setPlaybackSpeed })
+  latestPlaybackSpeed.current = { speed: playbackSpeed, setSpeed: setPlaybackSpeed }
   const [editingTrack, setEditingTrack] = useState(null)
   const [keepCommaArtists, setKeepCommaArtists] = useState([])
   const maxVolume = usePlayerStore(volumeLimit)
@@ -161,6 +168,34 @@ export default function PlayerBar() {
     const interval = setInterval(updateDisplay, 1000)
     return () => clearInterval(interval)
   }, [sleepTimerEndTime])
+
+  useEffect(() => {
+    if (!showPlaybackSpeed) return undefined
+    const close = event => {
+      if (event.key === 'Escape' || (event.type === 'pointerdown' && !playbackSpeedRef.current?.contains(event.target))) {
+        setShowPlaybackSpeed(false)
+      }
+    }
+    document.addEventListener('pointerdown', close)
+    document.addEventListener('keydown', close)
+    return () => {
+      document.removeEventListener('pointerdown', close)
+      document.removeEventListener('keydown', close)
+    }
+  }, [showPlaybackSpeed])
+
+  useEffect(() => {
+    const popup = playbackSpeedRef.current
+    if (!showPlaybackSpeed || !popup) return undefined
+    const onWheel = event => {
+      if (!event.deltaY) return
+      event.preventDefault()
+      const { speed, setSpeed } = latestPlaybackSpeed.current
+      setSpeed(Math.round((speed - SPEED_STEP * Math.sign(event.deltaY)) * 100) / 100)
+    }
+    popup.addEventListener('wheel', onWheel, { passive: false })
+    return () => popup.removeEventListener('wheel', onWheel)
+  }, [showPlaybackSpeed])
 
   useEffect(() => {
     return () => {
@@ -495,20 +530,22 @@ export default function PlayerBar() {
         </div>
         <div className="relative flex items-center gap-2 w-full max-w-md">
           <span className="text-xs text-muted w-8 text-right font-display">{station && !seekDuration ? '' : fmt(display)}</span>
-          <div className={`flex-1 h-1 bg-elevated rounded-full group relative overflow-hidden ${station ? 'cursor-default' : 'cursor-pointer'}`}
+          <div className={`flex-1 h-6 group relative flex items-center ${station ? 'cursor-default' : 'cursor-pointer'}`}
             onPointerMove={station ? undefined : handleScrub}
             onPointerDown={station ? undefined : e => { e.currentTarget.setPointerCapture(e.pointerId); scrubbing.current = true; handleScrub(e) }}
             onPointerUp={station ? undefined : e => { scrubbing.current = false; setLocalProg(null); if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId) }}
             onPointerCancel={station ? undefined : () => { scrubbing.current = false; setLocalProg(null) }}
             onPointerLeave={station ? undefined : () => { if (!scrubbing.current) setLocalProg(null) }}>
-            <div className="h-full bg-accent rounded-full relative" style={{ width: `${seekDuration ? Math.min(100, (display/seekDuration)*100) : 0}%` }}>
-              <div className="absolute right-0 top-1/2 -translate-y-1/2 w-3 h-3 bg-white rounded-full shadow opacity-0 group-hover:opacity-100 transition-opacity" />
-            </div>
-            {isBuffering && (streamed || station) && (
-              <div role="progressbar" aria-label={t("Loading track")} className="absolute inset-0 overflow-hidden rounded-full bg-elevated">
-                <div className="queue-loading-seekbar h-full w-1/3 rounded-full bg-accent" />
+            <div className="h-2 w-full bg-elevated rounded-full relative overflow-hidden">
+              <div className="h-full bg-accent rounded-full relative" style={{ width: `${seekDuration ? Math.min(100, (display/seekDuration)*100) : 0}%` }}>
+                <div className="absolute right-0 top-1/2 -translate-y-1/2 w-3 h-3 bg-white rounded-full shadow opacity-0 group-hover:opacity-100 transition-opacity" />
               </div>
-            )}
+              {isBuffering && (streamed || station) && (
+                <div role="progressbar" aria-label={t("Loading track")} className="absolute inset-0 overflow-hidden rounded-full bg-elevated">
+                  <div className="queue-loading-seekbar h-full w-1/3 rounded-full bg-accent" />
+                </div>
+              )}
+            </div>
           </div>
           <span className="text-xs text-muted w-8 font-display">{station && !seekDuration ? '' : fmt(seekDuration)}</span>
         </div>
@@ -525,6 +562,32 @@ export default function PlayerBar() {
           )}
           <button onClick={toggleLyricsButton} className={`transition-[color,transform] hover:scale-110 focus-visible:text-accent ${(exclusiveSidePanels ? (showRightSidebar && sidePanelView === 'lyrics') : showLyricsPanel) ? 'text-accent' : 'text-text/90 hover:text-accent'}`} title={t("Lyrics")}><Mic2 size={16} /></button>
           <button onClick={() => setShowEqualizer(true)} aria-label={t('Equalizer')} title={t('Equalizer')} aria-haspopup="dialog" className="text-text/90 hover:text-accent transition-[color,transform] hover:scale-110 focus-visible:text-accent"><SlidersHorizontal size={16}/></button>
+          <div ref={playbackSpeedRef} className="relative flex items-center justify-center">
+            <button onClick={() => setShowPlaybackSpeed(value => !value)} aria-label={t('Playback speed')} title={`${t('Playback speed')}: ${playbackSpeed.toFixed(2)}×`} aria-expanded={showPlaybackSpeed} aria-haspopup="menu"
+              className={`transition-[color,transform] hover:scale-110 focus-visible:text-accent ${showPlaybackSpeed ? 'text-accent' : 'text-text/90 hover:text-accent'}`}>
+              <Gauge size={16} />
+            </button>
+            {showPlaybackSpeed && (
+              <div role="menu" aria-label={t("Playback speed")} className="absolute bottom-full right-0 z-30 mb-2 w-72 max-w-[calc(100vw-1rem)] rounded-xl border border-border bg-elevated p-3 shadow-2xl">
+                <p className="text-xs font-display uppercase tracking-wider text-muted">{t("Playback speed")}</p>
+                <p className="mt-1 text-xs leading-relaxed text-muted">{t("Adjusts the speed of the music and keeps music videos in sync.")}</p>
+                <div className="mt-3 flex items-center gap-3">
+                  <button type="button" onClick={() => setPlaybackSpeed(playbackSpeed - SPEED_STEP)} disabled={playbackSpeed <= SPEED_MIN}
+                    aria-label={t("Decrease playback speed")} className="px-2 py-1 rounded border border-border text-sm text-muted hover:text-white disabled:opacity-40">−</button>
+                  <input type="range" min={SPEED_MIN} max={SPEED_MAX} step={SPEED_STEP} value={playbackSpeed}
+                    onChange={e => setPlaybackSpeed(parseFloat(e.target.value))}
+                    aria-label={t("Playback speed")} className="min-w-0 flex-1 accent-accent cursor-pointer" />
+                  <button type="button" onClick={() => setPlaybackSpeed(playbackSpeed + SPEED_STEP)} disabled={playbackSpeed >= SPEED_MAX}
+                    aria-label={t("Increase playback speed")} className="px-2 py-1 rounded border border-border text-sm text-muted hover:text-white disabled:opacity-40">+</button>
+                </div>
+                <div className="mt-2 flex items-center justify-between">
+                  <span className="text-sm font-display tabular-nums text-white">{playbackSpeed.toFixed(2)}×</span>
+                  <button type="button" onClick={() => setPlaybackSpeed(1)} disabled={playbackSpeed === 1}
+                    className="text-xs text-muted hover:text-white transition-colors disabled:opacity-40">{t("Reset")}</button>
+                </div>
+              </div>
+            )}
+          </div>
           {!castDevice && <AudioOutputPicker />}
           <button onClick={toggleQueueButton} className={`transition-[color,transform] hover:scale-110 focus-visible:text-accent ${(exclusiveSidePanels ? (showRightSidebar && sidePanelView === 'queue') : showQueue) ? 'text-accent' : 'text-text/90 hover:text-accent'}`} title={t("Queue")}><ListMusic size={16} /></button>
           <button onClick={toggleRightSidebar} className={`transition-[color,transform] hover:scale-110 focus-visible:text-accent ${showRightSidebar ? 'text-accent' : 'text-text/90 hover:text-accent'}`} title={t("Now Playing")}>< PanelRight size={16} /></button>

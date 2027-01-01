@@ -41,7 +41,6 @@ import { plural } from '../plural'
 import { readCrossfadeSettings, CROSSFADE_MIN_S } from '../audio/crossfade'
 import { onlineByDefault, setOnlineByDefault } from '../onlineBrowse'
 import { readPlayPauseFadeSeconds } from '../audio/playPauseFade'
-import { SPEED_MAX, SPEED_MIN, SPEED_STEP, usePlaybackSpeed } from '../playbackSpeed.mjs'
 import SoulseekSignIn from '../components/SoulseekSignIn'
 import { loadMilkDropPresetNames, normalizeEnabledMilkDropPresets } from '../visualizers/milkDropPresets.mjs'
 import CustomVisualizerSettings from '../components/CustomVisualizerSettings'
@@ -262,8 +261,6 @@ export default function Settings() {
   })
   const volumeBoostEnabled = usePlayerStore(s => s.volumeBoostEnabled)
   const setVolumeBoostEnabled = usePlayerStore(s => s.setVolumeBoostEnabled)
-  const playbackSpeed = usePlaybackSpeed(s => s.speed)
-  const setPlaybackSpeed = usePlaybackSpeed(s => s.setSpeed)
   // Seeded from the settings already read (and the version / tools found on
   // the last visit), so the first frame already has the real values: rows
   // used to appear, change text and push everything below them down.
@@ -1925,21 +1922,6 @@ activeCategory === 'data' ? usersTried
             className="px-4 py-1.5 rounded-lg text-xs border border-border">
             {(settings.auto_calculate_replaygain ?? '0') === '1' ? t('On') : t('Off')}
           </button>
-        </Row>
-        <Row label={t("Playback speed")} desc={t("Adjusts the speed of the music and keeps music videos in sync.")}>
-          <div className="flex items-center gap-3">
-            <input type="range" min={SPEED_MIN} max={SPEED_MAX} step={SPEED_STEP} value={playbackSpeed}
-              onChange={e => setPlaybackSpeed(parseFloat(e.target.value))}
-              aria-label={t("Playback speed")}
-              className="w-32 accent-accent cursor-pointer" />
-            <button type="button" onClick={() => setPlaybackSpeed(playbackSpeed - SPEED_STEP)} disabled={playbackSpeed <= SPEED_MIN}
-              aria-label={t("Decrease playback speed")} className="px-1.5 py-1 rounded border border-border text-xs text-muted hover:text-white disabled:opacity-40">−</button>
-            <span className="w-12 text-center text-xs font-display tabular-nums text-white">{playbackSpeed.toFixed(2)}×</span>
-            <button type="button" onClick={() => setPlaybackSpeed(playbackSpeed + SPEED_STEP)} disabled={playbackSpeed >= SPEED_MAX}
-              aria-label={t("Increase playback speed")} className="px-1.5 py-1 rounded border border-border text-xs text-muted hover:text-white disabled:opacity-40">+</button>
-            <button type="button" onClick={() => setPlaybackSpeed(1)} disabled={playbackSpeed === 1}
-              className="text-xs text-muted hover:text-white transition-colors disabled:opacity-40">{t("Reset")}</button>
-          </div>
         </Row>
         <Row label={t("Play / pause fade")} desc={t("Fade audio in when playback starts and out when paused. Set to 0 to disable.")}>
           <div className="flex items-center gap-2">
