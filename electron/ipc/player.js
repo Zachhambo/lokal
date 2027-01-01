@@ -51,6 +51,10 @@ function registerPlayerHandlers(ipcMain) {
 
       const metadata = await mm.parseFile(filePath, { duration: false, skipCovers: true })
       const result = readReplayGain(metadata.common || {}, metadata.format || {})
+      if (result.trackGainDb === null) {
+        const calculated = parseGainDb(track.replaygain)
+        if (calculated !== null) result.trackGainDb = calculated
+      }
       replayGainCache.set(cacheKey, result)
       if (replayGainCache.size > REPLAYGAIN_CACHE_LIMIT) replayGainCache.delete(replayGainCache.keys().next().value)
       return result

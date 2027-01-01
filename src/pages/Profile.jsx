@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import { useNavigate } from 'react-router-dom'
-import { Camera, BarChart2, LogIn, LogOut, UserRound, Heart, Clock3, Music4, TrendingUp, Disc3, Image as ImageIcon, Pencil, Play, Loader2 } from 'lucide-react'
+import { Camera, BarChart2, LogOut, UserRound, Heart, Clock3, Music4, TrendingUp, Disc3, Image as ImageIcon, Pencil, Play, Loader2 } from 'lucide-react'
 import { useAppStore, usePlayerStore } from '../store/player'
 import { showToast } from '../components/Toaster'
 import { api } from '../api'
@@ -63,7 +63,7 @@ export default function Profile() {
   const avatarInputRef = useRef(null)
   const bannerInputRef = useRef(null)
   const bioInputRef = useRef(null)
-  const { user, openAuth, openProfile, logout } = useAppStore()
+  const { user, openProfile, logout } = useAppStore()
   const [bannerData, setBannerData] = useState('')
   const [uploadingAvatar, setUploadingAvatar] = useState(false)
   const [uploadingBanner, setUploadingBanner] = useState(false)
@@ -195,16 +195,6 @@ export default function Profile() {
         </div>
 
         <div className="px-8 py-5 space-y-7 w-full max-w-6xl mx-auto">
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => openAuth('login')}
-              className="flex items-center gap-2 px-5 py-2 bg-accent text-base rounded-full font-medium text-sm hover:bg-accent-dim transition-colors"
-            >
-              <LogIn size={14} />
-              {t('Sign In / Register')}
-            </button>
-          </div>
-
           <section>
             <h2 className="text-xs font-display text-muted uppercase tracking-widest mb-2">{t("About")}</h2>
             <p className="text-sm text-muted leading-relaxed max-w-2xl">

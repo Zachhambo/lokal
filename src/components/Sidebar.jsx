@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { readViewState, writeViewState } from '../statePersistence.mjs'
 import { usePanelWidths, usePanelWidth, PanelResizeHandle } from '../panelWidths.jsx'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { Plus, Heart, LogIn, LogOut, PanelLeftClose, PanelLeftOpen, Sparkles, Import, MoreHorizontal, RefreshCw, ListMusic, Eye, EyeOff, Pin, PinOff, Search, X } from 'lucide-react'
+import { Plus, Heart, LogOut, PanelLeftClose, PanelLeftOpen, Sparkles, Import, MoreHorizontal, RefreshCw, ListMusic, Eye, EyeOff, Pin, PinOff, Search, X } from 'lucide-react'
 import { useAppStore, usePlayerStore } from '../store/player'
 import { api, peekSettings } from '../api'
 import { SIDEBAR_ITEMS, sidebarNavOrder, splitSidebarNav } from '../sidebarNav'
@@ -147,7 +147,7 @@ export default function Sidebar() {
   const [moreOpen, setMoreOpen] = useState(false)
   const { visible: visibleNav, hidden: hiddenNav } = splitSidebarNav(sidebarNavOrder(sidebarNavValue))
   
-  const { user, openAuth, logout } = useAppStore()
+  const { user, logout } = useAppStore()
   const hasLikedSongs = usePlayerStore(state => state.likedIds.size > 0)
   const [collapsed, setCollapsed] = useState(readCollapsed)
   const pins = readPlaylistPins(user?.id)
@@ -522,12 +522,7 @@ export default function Sidebar() {
             >
               <img src={api.getAvatarSrc(user)} alt="" className="h-7 w-7 rounded-full object-cover" />
             </button>
-          ) : (
-            <button onClick={() => openAuth('login')} title={t('Sign In / Register')} aria-label={t('Sign In / Register')}
-              className="mx-auto flex h-10 w-10 items-center justify-center rounded-lg text-muted transition-all hover:bg-elevated hover:text-white">
-              <LogIn size={15} />
-            </button>
-          )
+          ) : null
         ) : user ? (
           <div className="space-y-2 rounded-lg px-2 py-2">
             <div className="flex items-center gap-2">
@@ -576,12 +571,7 @@ export default function Sidebar() {
               </div>
             )}
           </div>
-        ) : (
-          <button onClick={() => openAuth('login')}
-            className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs text-muted hover:text-white hover:bg-elevated transition-all">
-            <LogIn size={14} /> {t('Sign In / Register')}
-          </button>
-        )}
+        ) : null}
       </div>
 
       <nav className="px-3 space-y-0.5 flex-shrink-0">

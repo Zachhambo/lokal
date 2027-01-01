@@ -1919,6 +1919,13 @@ activeCategory === 'data' ? usersTried
             <option value="smart">{t('Smart gain')}</option>
           </select>
         </Row>
+        <Row label={t("Calculate ReplayGain for new tracks")} desc={t("Use FFmpeg to measure tracks without embedded ReplayGain tags when they are added to the library.")}>
+          <button type="button" aria-pressed={(settings.auto_calculate_replaygain ?? '0') === '1'}
+            onClick={() => set('auto_calculate_replaygain', (settings.auto_calculate_replaygain ?? '0') === '1' ? '0' : '1')}
+            className="px-4 py-1.5 rounded-lg text-xs border border-border">
+            {(settings.auto_calculate_replaygain ?? '0') === '1' ? t('On') : t('Off')}
+          </button>
+        </Row>
         <Row label={t("Playback speed")} desc={t("Adjusts the speed of the music and keeps music videos in sync.")}>
           <div className="flex items-center gap-3">
             <input type="range" min={SPEED_MIN} max={SPEED_MAX} step={SPEED_STEP} value={playbackSpeed}

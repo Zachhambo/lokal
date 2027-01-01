@@ -24,6 +24,9 @@ const albumTracks = [
 ]
 assert.equal(normalizeReplayGainMode('smart'), 'smart')
 assert.equal(effectiveReplayGainMode('smart', albumTracks[0], { queue: albumTracks }), 'album')
-assert.equal(effectiveReplayGainMode('smart', albumTracks[0], { playbackContext: { type: 'album', name: 'Album' } }), 'album')
+assert.equal(effectiveReplayGainMode('smart', albumTracks[0], { playbackContext: { type: 'album', name: 'Album' } }), 'track')
 assert.equal(effectiveReplayGainMode('smart', albumTracks[0], { queue: [albumTracks[0], { album: 'Another Album', album_artist: 'Artist' }] }), 'track')
 assert.equal(effectiveReplayGainMode('smart', albumTracks[0], { queue: [albumTracks[0]] }), 'track')
+assert.equal(effectiveReplayGainMode('album', albumTracks[0], { queue: [albumTracks[0]] }), 'track')
+assert.equal(effectiveReplayGainMode('album', albumTracks[0], { queue: albumTracks }), 'album')
+assert.equal(effectiveReplayGainMode('album', albumTracks[0], { queue: [albumTracks[0], { album: 'Album', album_artist: 'Other Artist' }] }), 'track')

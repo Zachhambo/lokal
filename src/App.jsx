@@ -826,7 +826,10 @@ export default function App() {
       for (const el of [audioRef.current, cfAudioRef.current]) {
         if (!el) continue
         try {
-          el.preservesPitch = true
+          // Playback rate is intentionally a tape-machine-style speed change:
+          el.preservesPitch = false
+          el.mozPreservesPitch = false
+          el.webkitPreservesPitch = false
           el.defaultPlaybackRate = rate
           if (!isCrossfadingRef.current) {
             clearInterval(rateGlideRef.current)

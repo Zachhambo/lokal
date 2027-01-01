@@ -6,27 +6,43 @@ function normalizeAlbumTag(value) {
   return String(value || '').trim().toLocaleLowerCase()
 }
 
+function albumTrackCount(track, state = {}) {
+  const album = normalizeAlbumTag(track?.album)
+  if (!album) return 0
+  const queue = state.shuffle && state.originalQueue?.length
+    ? state.originalQueue
+    : state.queue
+  if (!Array.isArray(queue)) return 0
+  const albumArtist = normalizeAlbumTag(track.album_artist || track.artist)
+  return queue.filter(item =>
+    normalizeAlbumTag(item?.album) === album &&
+    normalizeAlbumTag(item?.album_artist || item?.artist) === albumArtist).length
+}
+
 export function effectiveReplayGainMode(mode, track, state = {}) {
   mode = normalizeReplayGainMode(mode)
-  if (mode !== 'smart') return mode
+  if (mode !== 'smart' && mode !== 'album') return mode
 
   const album = normalizeAlbumTag(track?.album)
   if (!album) return 'track'
 
+  // Album gain is meaningful only when the playback set contains at least
+  // another track carrying the same album (and album artist) tags.
+  if (albumTrackCount(track, state) < 2) return 'track'
+
   const contextAlbum = normalizeAlbumTag(state.playbackContext?.album?.title || state.playbackContext?.name)
-  if (state.playbackContext?.type === 'album' && contextAlbum === album) return 'album'
+  if (mode === 'smart' &&
+      state.playbackContext?.type === 'album' && contextAlbum === album) return 'album'
 
   const queue = state.shuffle && state.originalQueue?.length
     ? state.originalQueue
     : state.queue
   if (!Array.isArray(queue) || queue.length < 2) return 'track'
-
   const albumArtist = normalizeAlbumTag(track.album_artist || track.artist)
-  if (!albumArtist) return 'track'
   const albumQueue = queue.every(item =>
     normalizeAlbumTag(item?.album) === album &&
     normalizeAlbumTag(item?.album_artist || item?.artist) === albumArtist)
-  return albumQueue ? 'album' : 'track'
+  return albumQueue || mode === 'album' ? 'album' : 'track'
 }
 
 function finiteNumber(value) {
