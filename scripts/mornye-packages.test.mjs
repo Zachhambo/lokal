@@ -114,14 +114,15 @@ test('playlist-link addons (metadata with a link handler) install but are not st
 test('packages reject unsafe archive paths, missing downloads, and unsupported compatibility features',()=>{
   assert.throws(()=>validateManifest({...manifest,type:['metadata_provider']}),/download-capable/)
   assert.throws(()=>validateManifest({...manifest,requiredRuntimeFeatures:['futureApi@99']}),/Unsupported/)
-  assert.throws(()=>validateManifest({...manifest,minAppVersion:'99.0.0'}),/compatibility/)
+  assert.doesNotThrow(()=>validateManifest({...manifest,minAppVersion:'5.6.0'}))
+  assert.doesNotThrow(()=>validateManifest({...manifest,minAppVersion:'99.0.0'}))
   const zip=new AdmZip();zip.addFile('../escape.js',Buffer.from(''));zip.addFile('manifest.json',Buffer.from(JSON.stringify(manifest)));zip.addFile('index.js',Buffer.from(''))
   // adm-zip normalizes traversal on addition; duplicate root names are also
   // rejected by the package reader independently of library extraction.
   assert.throws(()=>readArchive(Buffer.from('not a zip')))
 })
 
-test('Qobuz 1.2.27 installs with Morneye 5.3 and resolves previews lazily', async t => {
+test('Qobuz 1.2.27 installs with Mornye 5.3 and resolves previews lazily', async t => {
   const {service}=await fixture(t)
   const qobuz={...manifest,name:'qobuz-web',version:'1.2.27',minAppVersion:'5.3.0',
     requiredRuntimeFeatures:['signedSession@3','sessionGrant@1','preparedContext@1','deferredPreview@1']}
@@ -387,4 +388,33 @@ test('unlock() uses async safeStorage methods (Electron 46+ compatible) and enab
   const restarted = new AddonStorage(root, { platform: 'win32', vault: async () => asyncVault })
   assert.deepEqual(await restarted.unlock(), key)
   assert.deepEqual(restarted.read('abcdef0123', 'credentials'), { token: 'async-ok' })
+})
+
+test('future Mornye min_app_version entries stay compatible, auto-update, and report dynamic host versions', async t => {
+  const {service}=await fixture(t)
+  const v1=archive({...manifest,name:'future-compat',version:'1.0.0',minAppVersion:'5.3.0'},'registerExtension({initialize(){},searchTracks(){return {tracks:[{id:"1",name:"A",artists:"B",album:utils.appVersion()+"|"+utils.appUserAgent()}]};},download(){return {success:false};}})')
+  const v2=archive({...manifest,name:'future-compat',version:'2.0.0',minAppVersion:'99.1.0'},'registerExtension({initialize(){},searchTracks(){return {tracks:[{id:"1",name:"A",artists:"B",album:utils.appVersion()+"|"+utils.appUserAgent()}]};},download(){return {success:false};}})')
+  const cryptoMod=require('crypto')
+  const sha=buf=>cryptoMod.createHash('sha256').update(buf).digest('hex')
+  service.db.prepare('INSERT INTO mornye_repositories (id,url,name,index_json,refreshed_at) VALUES (?,?,?,?,?)').run(
+    'repo-future','https://example.com/registry.json','Future',
+    JSON.stringify([{id:'future-compat',version:'1.0.0',sha256:sha(v1),download_url:'https://example.com/v1.sflx',category:'download',min_app_version:'5.3.0'}]),
+    Date.now()
+  )
+  service.document=async url=>url.endsWith('v2.sflx')?v2:v1
+  const installed=await service.install({repositoryId:'repo-future',id:'future-compat'})
+  service.db.prepare('UPDATE mornye_repositories SET index_json=? WHERE id=?').run(
+    JSON.stringify([{id:'future-compat',version:'2.0.0',sha256:sha(v2),download_url:'https://example.com/v2.sflx',category:'download',min_app_version:'99.1.0'}]),
+    'repo-future'
+  )
+  const cat=service.catalogue('repo-future')
+  assert.equal(cat[0].compatible,true)
+  assert.equal(cat[0].updateAvailable,true)
+  const updated=await service.autoUpdateInstalled()
+  assert.deepEqual(updated,[{id:'future-compat',from:'1.0.0',to:'2.0.0'}])
+  assert.equal(service.list().find(a=>a.key===installed.key)?.compatibilityVersion,'99.1.0')
+  const rawResults=await service.search(installed.key,'test')
+  const results=Array.isArray(rawResults)?rawResults:(rawResults?.tracks || [])
+  assert.ok(results[0].album.startsWith('99.1.0|Lokal/'))
+  assert.ok(results[0].album.includes('Mornye-compatible/99.1.0'))
 })

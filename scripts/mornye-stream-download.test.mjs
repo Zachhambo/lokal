@@ -10,7 +10,7 @@ const { DownloadManager } = require('../electron/download/manager')
 const packages = require('../electron/mornye/packages')
 const sources = require('../electron/online/sources')
 
-test('download manager recognizes installed Morneye package sources', () => {
+test('download manager recognizes installed Mornye package sources', () => {
   const originalService = packages.service
   packages.service = () => ({
     find: key => key === '0123456789' ? { key } : null,
@@ -24,10 +24,10 @@ test('download manager recognizes installed Morneye package sources', () => {
   }
 })
 
-test('Morneye cached audio is served by the Morneye media handler', async () => {
+test('Mornye cached audio is served by the Mornye media handler', async () => {
   const originalKeyOfProvider = sources.addons.keyOfProvider
   const originalResolveStream = sources.addons.resolveStream
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lokal-morneye-stream-'))
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lokal-mornye-stream-'))
   const file = path.join(dir, 'fixture.flac')
   const audio = Buffer.from('fLaC-fixture-audio')
   await fs.writeFile(file, audio)

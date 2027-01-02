@@ -1,6 +1,6 @@
 'use strict'
 
-// Morneye's downloader is the transport; only *unprocessed* single-file
+// Mornye's downloader is the transport; only *unprocessed* single-file
 // transfers with a complete, decodable initialization header may begin before
 // final verification. Segment assembly, DRM and conversion retain full-file
 // preparation.

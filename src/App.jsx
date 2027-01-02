@@ -862,6 +862,7 @@ export default function App() {
   const audioOutputPauseTimerRef = useRef(null)
   const crossfadeTokenRef = useRef(0)
   const crossfadeTimeoutRef = useRef(null)
+  const crossfadeResumeTimerRef = useRef(null)
   const expectedCrossfadeTrackIdRef = useRef(null)
   const lastfmPlaybackStartedAtRef = useRef(0)
   const lastfmPlaybackKeyRef = useRef(null)
@@ -2681,10 +2682,15 @@ export default function App() {
     crossfadeTokenRef.current += 1
     isCrossfadingRef.current = false
     expectedCrossfadeTrackIdRef.current = null
+    if (crossfadeResumeTimerRef.current) {
+      clearTimeout(crossfadeResumeTimerRef.current)
+      crossfadeResumeTimerRef.current = null
+    }
     if (crossfadeTimeoutRef.current) {
       clearTimeout(crossfadeTimeoutRef.current)
       crossfadeTimeoutRef.current = null
     }
+    pauseSuppressRef.current = false
     const ctx = audioCtxRef.current
     const now = ctx?.currentTime
     const activeSide = usePlayerStore.getState().activeAudioElement
@@ -3002,7 +3008,24 @@ export default function App() {
       }
       beginLastfmPlayback(nextTrack)
 
-      fadeInEl.play().catch(() => {})
+      // Reusing the idle deck can leave its media element paused even though
+      // the handoff is already committed. Chromium can also reject that first
+      // play() with AbortError while the replacement source settles. Retry once
+      // while the store still says the new deck is active and playing.
+      pauseSuppressRef.current = true
+      const ensureIncomingPlaying = () => {
+        crossfadeResumeTimerRef.current = null
+        const state = usePlayerStore.getState()
+        if (!isCrossfadingRef.current || token !== crossfadeTokenRef.current ||
+            state.activeAudioElement !== nextSide || !state.isPlaying ||
+            state.currentTrack?.id !== nextTrack.id) return
+        if (fadeInEl.paused) fadeInEl.play().catch(() => {})
+      }
+      fadeInEl.play().catch(() => {
+        if (crossfadeResumeTimerRef.current) clearTimeout(crossfadeResumeTimerRef.current)
+        crossfadeResumeTimerRef.current = setTimeout(ensureIncomingPlaying, 150)
+      })
+      crossfadeResumeTimerRef.current = setTimeout(ensureIncomingPlaying, 150)
 
       // The old song fades out over what it has left at most; the new one
       // fades in on its own (usually shorter) schedule. AutoMix's plan says both.
@@ -3014,6 +3037,10 @@ export default function App() {
       if (transitionSeconds >= 2) usePlayerStore.setState({ mixing: { kind: plan ? plan.kind : 'crossfade', until: Date.now() + transitionSeconds * 1000 } })
       const finishTransition = () => {
         if (!isCrossfadingRef.current || token !== crossfadeTokenRef.current) return
+        if (crossfadeResumeTimerRef.current) {
+          clearTimeout(crossfadeResumeTimerRef.current)
+          crossfadeResumeTimerRef.current = null
+        }
         if (crossfadeTimeoutRef.current) clearTimeout(crossfadeTimeoutRef.current)
         crossfadeTimeoutRef.current = null
         stemPlaybackRef.current?.stop()

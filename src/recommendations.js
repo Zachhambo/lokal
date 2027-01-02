@@ -250,7 +250,7 @@ export async function playbackAvailability(match, provider, client = api, timeou
     return 'unavailable'
   } finally {
     // onlinePrepare resolves as soon as a verified growing stream is playable.
-    // Aborting the signal on *success* cancels that still-running Morneye
+    // Aborting the signal on *success* cancels that still-running Mornye
     // download before lokal-stream:// can attach to it. Only cancel a prepare
     // that timed out or failed; playback takes ownership of a ready stream.
     if (!completed) controller.abort()
